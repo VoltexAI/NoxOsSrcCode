@@ -7,6 +7,7 @@
 /dist/
 *.iso
 *.img
+!windows-test/initrd-nox.img
 *.qcow2
 *.squashfs
 *.vmlinuz
