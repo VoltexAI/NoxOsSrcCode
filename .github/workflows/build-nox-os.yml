@@ -3,9 +3,13 @@ name: Build & Verify Nox OS
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
     branches: [main]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build-and-verify:
@@ -49,6 +53,66 @@ jobs:
 
       - name: Run automated QEMU boot smoke test
         run: ./os-builder/tests/boot-smoke-test.sh
+
+      - name: Package Windows Ready bundle & SHA-256 checksums
+        run: |
+          rm -rf build/ dist/nox-os.img
+          python3 -c '
+          import zipfile
+          with zipfile.ZipFile("dist/NoxOS-0.1.0-Windows-Ready.zip", "w", compression=zipfile.ZIP_STORED) as zf:
+              zf.write("dist/nox-os.iso", "NoxOS-0.1.0-Windows/nox-os.iso")
+              zf.write("dist/nox-vm.exe", "NoxOS-0.1.0-Windows/nox-vm.exe")
+              zf.write("windows-test/Run-Nox-OS.bat", "NoxOS-0.1.0-Windows/Run-Nox-OS.bat")
+              zf.write("windows-test/Run-Nox-OS.ps1", "NoxOS-0.1.0-Windows/Run-Nox-OS.ps1")
+              zf.write("windows-test/README-WINDOWS.md", "NoxOS-0.1.0-Windows/README-WINDOWS.md")
+          '
+          (cd dist && sha256sum nox-os.iso NoxOS-0.1.0-Windows-Ready.zip nox-vm.exe > SHA256SUMS.txt)
+          ls -lh dist/
+
+      - name: Publish complete unsplit ISO to GitHub Release (on v* tags)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          NOTES_FILE="$(mktemp)"
+          cat > "$NOTES_FILE" << 'EOF'
+          ## Nox OS 0.1.0 ("Umbra") — Complete Single-File Installable ISO
+
+          No more split ISO parts! Download the complete, single-file, hybrid **Legacy BIOS + UEFI** installable ISO directly below.
+
+          ### Downloads
+          - **`nox-os.iso`** — Complete unsplit installable ISO ready for **real PCs (USB via Rufus / Ventoy / balenaEtcher)**, **VirtualBox**, **VMware**, **QEMU**, or **`nox-vm.exe`**.
+          - **`NoxOS-0.1.0-Windows-Ready.zip`** — Ready-to-run Windows package containing `nox-os.iso`, `nox-vm.exe`, `Run-Nox-OS.bat`, and `Run-Nox-OS.ps1`.
+          - **`nox-vm.exe`** — Standalone Windows x86_64 Nox VM Manager (zero external DLL dependencies, dynamic QEMU window resize, and one-click `+ Create 20G Disk` for permanent installation).
+          - **`SHA256SUMS.txt`** — SHA-256 verification checksums.
+
+          ### Highlights
+          - **Real Disk Installer (`nox-install`)**: Click **Install Nox OS** on the Live taskbar or inside **Nox Control Center** to partition any target disk (GPT with BIOS Boot + 256 MiB FAT32 UEFI ESP + ext4 Root), configure hostname/user/password/timezone, and install **GRUB2 for both Legacy BIOS and UEFI (`\EFI\BOOT\BOOTX64.EFI`)**.
+          - **Dynamic Screen Resolution Auto-Adjustment**: Full Ubuntu 24.04 `linux-image-generic` bare-metal Intel/AMD/NVIDIA + VM GPU drivers (`virtio-gpu`, `vmwgfx`, `vboxvideo`, `qxl`), automatic DRM/EDID auto-fit via `nox-cosmic-session` + `cosmic-randr`, and **Display & Screen** settings inside **Nox Control Center** (HD–4K + `100%`–`200%` HiDPI scaling).
+          - **Modified COSMIC Rust Desktop (Obsidian Crimson)**: Subtle Windows 10-inspired flat dark aesthetics paired with genuine Linux tools (`nox-init` Rust PID 1, `uutils-coreutils`, `sudo-rs`, `nox-sh`, `cosmic-files`, `cosmic-term`, `cosmic-edit`, `nox-dash`, `nox-pkg`).
+
+          ### Live ISO Credentials
+          - **User:** `nox` / **Password:** `nox` (auto-login enabled, passwordless `sudo-rs`)
+          - **Root:** `root` / **Password:** `nox`
+          EOF
+          sed -i 's/^          //' "$NOTES_FILE"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" \
+              dist/nox-os.iso \
+              dist/NoxOS-0.1.0-Windows-Ready.zip \
+              dist/nox-vm.exe \
+              dist/SHA256SUMS.txt \
+              --clobber
+          else
+            gh release create "$TAG" \
+              dist/nox-os.iso \
+              dist/NoxOS-0.1.0-Windows-Ready.zip \
+              dist/nox-vm.exe \
+              dist/SHA256SUMS.txt \
+              --title "Nox OS ${TAG} (Umbra) — Complete Installable ISO & Windows VM" \
+              --notes-file "$NOTES_FILE"
+          fi
 
       - name: Upload Windows nox-vm.exe & Linux nox-vm artifacts
         uses: actions/upload-artifact@v4
