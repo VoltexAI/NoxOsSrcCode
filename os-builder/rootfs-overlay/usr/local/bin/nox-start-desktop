@@ -1,0 +1,16 @@
+#!/bin/sh
+# Starts Xorg on tty1 / :0 running the lightweight Nox OS Desktop Session
+set -u
+
+export DISPLAY=:0
+export XDG_RUNTIME_DIR=/run/user/1000
+mkdir -p "$XDG_RUNTIME_DIR" /tmp/.X11-unix
+chmod 1777 /tmp/.X11-unix
+chown nox:nox "$XDG_RUNTIME_DIR" 2>/dev/null || true
+chmod 0700 "$XDG_RUNTIME_DIR" 2>/dev/null || true
+
+if id -u nox >/dev/null 2>&1; then
+    exec xinit /usr/local/bin/nox-session -- /usr/bin/Xorg :0 vt1 -nolisten tcp -noreset
+else
+    exec xinit /usr/local/bin/nox-session -- /usr/bin/Xorg :0 vt1 -nolisten tcp -noreset
+fi

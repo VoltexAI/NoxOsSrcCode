@@ -1,0 +1,25 @@
+[package]
+name = "nox-desktop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "nox-panel"
+path = "src/bin/nox-panel.rs"
+
+[[bin]]
+name = "nox-center"
+path = "src/bin/nox-center.rs"
+
+[[bin]]
+name = "nox-wallpaper"
+path = "src/bin/nox-wallpaper.rs"
+
+[dependencies]
+nox-core = { path = "../nox-core" }
+nox-ui = { path = "../nox-ui" }
+chrono.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+x11rb.workspace = true

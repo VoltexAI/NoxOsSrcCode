@@ -1,0 +1,112 @@
+# Reproducible Ubuntu 24.04 LTS Server Minimal -> Nox OS RootFS builder
+FROM ubuntu:24.04
+
+ARG UBUNTU_MIRROR=""
+ENV DEBIAN_FRONTEND=noninteractive
+
+# Optionally switch to fast local/GCE Ubuntu mirror during build, then restore standard archive after
+RUN if [ -n "$UBUNTU_MIRROR" ]; then \
+      sed -i "s|http://archive.ubuntu.com/ubuntu/|${UBUNTU_MIRROR}|g; s|http://security.ubuntu.com/ubuntu/|${UBUNTU_MIRROR}|g" /etc/apt/sources.list.d/ubuntu.sources 2>/dev/null || true; \
+    fi && \
+    apt-get update && \
+    apt-get install -y --no-install-recommends \
+      linux-image-virtual \
+      initramfs-tools \
+      kmod \
+      udev \
+      iproute2 \
+      iputils-ping \
+      dhcpcd-base \
+      ca-certificates \
+      curl \
+      apt \
+      gnupg \
+      dbus \
+      util-linux \
+      procps \
+      psmisc \
+      rust-coreutils \
+      sudo-rs \
+      xserver-xorg-core \
+      xserver-xorg-video-fbdev \
+      xserver-xorg-video-vesa \
+      xserver-xorg-video-qxl \
+      xserver-xorg-input-libinput \
+      xinit \
+      x11-xserver-utils \
+      openbox \
+      pcmanfm \
+      lxterminal \
+      mousepad \
+      fonts-dejavu-core \
+      adwaita-icon-theme \
+      libgtk-3-0t64 \
+      tzdata
+
+# Copy custom Nox OS Rust platform binaries (built from workspace)
+COPY bin/nox-init /sbin/nox-init
+COPY bin/nox-sh /usr/local/bin/nox-sh
+COPY bin/noxctl /usr/local/bin/noxctl
+COPY bin/nox-pkg /usr/local/bin/nox-pkg
+COPY bin/nox-dash /usr/local/bin/nox-dash
+COPY bin/nox-panel /usr/local/bin/nox-panel
+COPY bin/nox-center /usr/local/bin/nox-center
+COPY bin/nox-wallpaper /usr/local/bin/nox-wallpaper
+
+# Copy Nox OS overlay (configs, nox-init service manifests, Openbox theme, desktop session scripts)
+COPY rootfs-overlay/ /
+
+# Set executable bits, wire Rust coreutils (uutils) & sudo-rs, create 'nox' user, and rebuild initramfs
+RUN chmod +x /sbin/nox-init /usr/local/bin/nox-* /usr/local/sbin/nox-net-setup /etc/initramfs-tools/scripts/nox-live && \
+    # Wire uutils Rust coreutils in /usr/local/bin so Rust utilities take priority
+    if [ -d /usr/lib/cargo/bin/coreutils ]; then \
+      for bin in /usr/lib/cargo/bin/coreutils/*; do \
+        [ -f "$bin" ] && [ -x "$bin" ] && ln -sf "$bin" "/usr/local/bin/$(basename "$bin")"; \
+      done; \
+      ln -sf /usr/lib/cargo/bin/coreutils/ls /usr/bin/uutils 2>/dev/null || true; \
+    else \
+      UUTILS_BIN="$(dpkg -L rust-coreutils 2>/dev/null | grep -E '/(uutils|coreutils)$' | head -n 1 || true)"; \
+      if [ -f "$UUTILS_BIN" ] && [ -x "$UUTILS_BIN" ]; then \
+        ln -sf "$UUTILS_BIN" /usr/bin/uutils; \
+        for tool in arch base32 base64 basename cat chmod chown cp cut date df dirname du echo env expr factor false fold head id ln ls md5sum mkdir mktemp mv nice nl nproc od paste printenv printf pwd readlink realpath rm rmdir seq sha256sum sha512sum shred shuf sleep sort split stat sync tac tail tee test timeout touch tr true truncate uname uniq unlink wc whoami yes; do \
+          ln -sf "$UUTILS_BIN" "/usr/local/bin/$tool"; \
+        done; \
+      else \
+        for bin in $(dpkg -L rust-coreutils 2>/dev/null | grep -E '^/usr/bin/uu-' || true); do \
+          tool="$(basename "$bin" | sed 's/^uu-//')"; \
+          ln -sf "$bin" "/usr/local/bin/$tool"; \
+        done; \
+        [ -x /usr/bin/uu-ls ] && ln -sf /usr/bin/uu-ls /usr/bin/uutils || true; \
+      fi; \
+    fi && \
+    # Wire sudo-rs as /usr/local/bin/sudo
+    SUDO_RS_BIN="$(dpkg -L sudo-rs 2>/dev/null | grep -E '/sudo(-rs)?$' | head -n 1 || true)" && \
+    if [ -f "$SUDO_RS_BIN" ] && [ -x "$SUDO_RS_BIN" ]; then \
+      ln -sf "$SUDO_RS_BIN" /usr/local/bin/sudo; \
+    fi && \
+    # Configure fstab, shells, and default user 'nox' (password: nox)
+    printf "proc\t/proc\tproc\tdefaults\t0\t0\nsysfs\t/sys\tsysfs\tdefaults\t0\t0\n" > /etc/fstab && \
+    echo "/usr/local/bin/nox-sh" >> /etc/shells && \
+    echo "root:nox" | chpasswd && \
+    if ! id -u nox >/dev/null 2>&1; then \
+      useradd -m -s /usr/local/bin/nox-sh -G sudo,video,audio,netdev nox 2>/dev/null || \
+      useradd -m -s /usr/local/bin/nox-sh -G sudo,video,audio nox; \
+    fi && \
+    echo "nox:nox" | chpasswd && \
+    mkdir -p /etc/sudoers.d /home/nox/Desktop /var/log/nox /run/dbus && \
+    echo "nox ALL=(ALL:ALL) NOPASSWD: ALL" > /etc/sudoers.d/nox && \
+    chmod 0440 /etc/sudoers.d/nox && \
+    # Create familiar desktop shortcuts on /home/nox/Desktop
+    printf "[Desktop Entry]\nType=Application\nName=Nox Terminal\nExec=lxterminal -e /usr/local/bin/nox-sh --login\nIcon=utilities-terminal\n" > /home/nox/Desktop/nox-terminal.desktop && \
+    printf "[Desktop Entry]\nType=Application\nName=Nox Control Center\nExec=/usr/local/bin/nox-center\nIcon=preferences-system\n" > /home/nox/Desktop/nox-center.desktop && \
+    printf "[Desktop Entry]\nType=Application\nName=File Manager\nExec=pcmanfm\nIcon=system-file-manager\n" > /home/nox/Desktop/files.desktop && \
+    chmod +x /home/nox/Desktop/*.desktop && \
+    chown -R nox:nox /home/nox && \
+    # Restore standard Ubuntu global archive inside the shipped OS image so users worldwide can apt-get install
+    sed -i "s|http://us-central1.gce.archive.ubuntu.com/ubuntu/|http://archive.ubuntu.com/ubuntu/|g" /etc/apt/sources.list.d/ubuntu.sources 2>/dev/null || true && \
+    # Rebuild initramfs including our nox-live script and virtio/squashfs/overlay modules
+    KVER=$(ls /lib/modules | sort -V | tail -n 1) && \
+    rm -f /boot/initrd.img-* && \
+    update-initramfs -c -k "$KVER" && \
+    # Keep Nox OS ultra-lightweight ("livian") by clearing caches & docs
+    rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/* /usr/share/doc/* /usr/share/man/* /tmp/*

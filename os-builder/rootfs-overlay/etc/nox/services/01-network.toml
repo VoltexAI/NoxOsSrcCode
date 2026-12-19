@@ -1,0 +1,7 @@
+name = "01-network"
+description = "Configure loopback, kernel modules, and DHCP networking"
+exec = "/usr/local/sbin/nox-net-setup"
+args = []
+kind = "oneshot"
+restart = "no"
+enabled = true

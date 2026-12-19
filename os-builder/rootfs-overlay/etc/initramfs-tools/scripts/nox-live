@@ -1,0 +1,43 @@
+#!/bin/sh
+# Custom lightweight initramfs boot script for Nox OS Live ISO (boot=nox-live)
+# Mounts LABEL=NOX_OS ISO/USB -> filesystem.squashfs + writable tmpfs overlayfs -> /sbin/nox-init
+
+mountroot() {
+    log_begin_msg "Mounting Nox OS Live SquashFS + OverlayFS"
+
+    for mod in loop squashfs overlay isofs sr_mod cdrom ahci ata_piix virtio_blk virtio_pci virtio_scsi sd_mod usb_storage; do
+        modprobe "$mod" 2>/dev/null || true
+    done
+
+    mkdir -p /run/nox-live/iso /run/nox-live/ro /run/nox-live/rw /run/nox-live/upper /run/nox-live/work
+    mount -t tmpfs -o mode=0755 tmpfs /run/nox-live/rw
+    mkdir -p /run/nox-live/rw/upper /run/nox-live/rw/work
+
+    FOUND=""
+    for attempt in 1 2 3 4 5 6 7 8 9 10; do
+        for dev in /dev/sr0 /dev/sr1 /dev/vda /dev/vdb /dev/sda /dev/sda1 /dev/sdb /dev/sdb1; do
+            [ -b "$dev" ] || continue
+            if mount -o ro "$dev" /run/nox-live/iso 2>/dev/null; then
+                if [ -f /run/nox-live/iso/live/filesystem.squashfs ]; then
+                    FOUND="$dev"
+                    break 2
+                fi
+                umount /run/nox-live/iso 2>/dev/null || true
+            fi
+        done
+        sleep 1
+    done
+
+    if [ -z "$FOUND" ]; then
+        panic "Nox OS Live media (live/filesystem.squashfs) not found!"
+    fi
+
+    mount -t squashfs -o ro,loop /run/nox-live/iso/live/filesystem.squashfs /run/nox-live/ro || \
+        panic "Failed to mount Nox OS filesystem.squashfs"
+
+    mount -t overlay overlay \
+        -o "lowerdir=/run/nox-live/ro,upperdir=/run/nox-live/rw/upper,workdir=/run/nox-live/rw/work" \
+        "${rootmnt}" || panic "Failed to mount Nox OS overlayfs"
+
+    log_end_msg
+}

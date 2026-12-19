@@ -1,0 +1,19 @@
+# Rust build outputs
+/target/
+**/*.rs.bk
+
+# OS builder staging and large image artifacts
+/build/
+/dist/
+*.iso
+*.img
+*.qcow2
+*.squashfs
+*.vmlinuz
+
+# Editor & OS files
+.DS_Store
+*.swp
+*.swo
+.vscode/
+.idea/

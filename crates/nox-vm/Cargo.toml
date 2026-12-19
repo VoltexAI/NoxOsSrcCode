@@ -1,0 +1,18 @@
+[package]
+name = "nox-vm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+nox-core = { path = "../nox-core" }
+nox-ui = { path = "../nox-ui" }
+clap.workspace = true
+serde.workspace = true
+toml.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys.workspace = true

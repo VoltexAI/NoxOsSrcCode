@@ -1,0 +1,49 @@
+#!/bin/sh
+# Nox OS Lightweight Desktop Session (Openbox + Pure-Rust nox-panel + PCManFM + Nox Control Center)
+set -u
+
+export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+export SHELL="/usr/local/bin/nox-sh"
+export XDG_CURRENT_DESKTOP="Nox"
+export GTK_THEME="Adwaita:dark"
+
+# Ensure user home environment if launched from root Xorg wrapper
+if [ "$(id -u)" -eq 0 ] && id -u nox >/dev/null 2>&1; then
+    exec su -s /bin/sh nox -c "DISPLAY=${DISPLAY:-:0} /usr/local/bin/nox-session"
+fi
+
+export HOME="${HOME:-/home/nox}"
+cd "$HOME" 2>/dev/null || true
+
+# Start lightweight Openbox window manager first
+openbox --config-file /etc/xdg/openbox/rc.xml &
+OB_PID=$!
+sleep 0.4
+
+WALLPAPER="/usr/share/nox/wallpaper.png"
+if [ ! -f "$WALLPAPER" ]; then
+    /usr/local/bin/nox-wallpaper --output /tmp/nox-wallpaper.png 2>/dev/null || true
+    WALLPAPER="/tmp/nox-wallpaper.png"
+fi
+
+# Start lightweight desktop & icons manager with pre-rendered Midnight Mint wallpaper
+if command -v pcmanfm >/dev/null 2>&1 && [ -f "$WALLPAPER" ]; then
+    mkdir -p "$HOME/.config/pcmanfm/default"
+    if [ ! -f "$HOME/.config/pcmanfm/default/desktop-items-0.conf" ] && [ -f /etc/skel/.config/pcmanfm/default/desktop-items-0.conf ]; then
+        cp /etc/skel/.config/pcmanfm/default/desktop-items-0.conf "$HOME/.config/pcmanfm/default/desktop-items-0.conf"
+    fi
+    pcmanfm --desktop &
+else
+    /usr/local/bin/nox-wallpaper &
+fi
+
+# Start the custom pure-Rust Nox bottom taskbar & Start Menu
+/usr/local/bin/nox-panel &
+
+# Open the Nox Welcome / Control Center on first session boot
+if [ ! -f "$HOME/.nox-welcomed" ]; then
+    touch "$HOME/.nox-welcomed" 2>/dev/null || true
+    /usr/local/bin/nox-center &
+fi
+
+wait "$OB_PID"

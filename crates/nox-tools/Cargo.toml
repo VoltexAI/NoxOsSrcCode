@@ -1,0 +1,25 @@
+[package]
+name = "nox-tools"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "noxctl"
+path = "src/bin/noxctl.rs"
+
+[[bin]]
+name = "nox-pkg"
+path = "src/bin/nox-pkg.rs"
+
+[[bin]]
+name = "nox-dash"
+path = "src/bin/nox-dash.rs"
+
+[dependencies]
+nox-core = { path = "../nox-core" }
+clap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+ratatui.workspace = true
+crossterm.workspace = true

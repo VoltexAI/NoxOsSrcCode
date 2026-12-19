@@ -1,0 +1,8 @@
+name = "02-dbus"
+description = "System D-Bus message bus for desktop apps"
+exec = "/usr/bin/dbus-daemon"
+args = ["--system", "--nofork", "--nopidfile"]
+after = ["01-network"]
+kind = "simple"
+restart = "always"
+enabled = true

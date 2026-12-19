@@ -1,0 +1,27 @@
+#!/bin/sh
+# Nox OS early hardware module + network setup (run as oneshot by nox-init)
+set -u
+
+for mod in virtio_pci virtio_blk virtio_net virtio_gpu bochs drm_kms_helper evdev usbhid; do
+    modprobe "$mod" 2>/dev/null || true
+done
+
+ip link set lo up 2>/dev/null || true
+
+# Bring up first non-loopback network interface via DHCP if present
+for iface in /sys/class/net/*; do
+    name=$(basename "$iface")
+    [ "$name" = "lo" ] && continue
+    ip link set "$name" up 2>/dev/null || true
+    if command -v dhcpcd >/dev/null 2>&1; then
+        dhcpcd -b -q "$name" 2>/dev/null || true
+    elif command -v dhclient >/dev/null 2>&1; then
+        dhclient -nw "$name" 2>/dev/null || true
+    fi
+done
+
+if [ ! -s /etc/resolv.conf ]; then
+    printf "nameserver 1.1.1.1\nnameserver 8.8.8.8\n" > /etc/resolv.conf 2>/dev/null || true
+fi
+
+exit 0

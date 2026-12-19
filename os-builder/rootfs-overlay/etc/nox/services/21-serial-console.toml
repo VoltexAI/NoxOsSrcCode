@@ -1,0 +1,14 @@
+name = "21-serial-console"
+description = "Interactive nox-sh Rust shell on serial console ttyS0 (microVM & headless)"
+exec = "/usr/local/bin/nox-sh"
+args = ["--login"]
+after = ["01-network"]
+kind = "tty"
+tty = "/dev/ttyS0"
+restart = "always"
+enabled = true
+
+[env]
+USER = "root"
+HOME = "/root"
+TERM = "xterm-256color"

@@ -1,0 +1,11 @@
+NAME="Nox OS"
+VERSION="0.1.0 (Umbra)"
+ID=nox
+ID_LIKE="ubuntu debian"
+PRETTY_NAME="Nox OS 0.1.0 (Umbra)"
+VERSION_ID="0.1.0"
+VERSION_CODENAME=umbra
+UBUNTU_CODENAME=noble
+HOME_URL="https://github.com/VoltexAI/NoxOsSrcCode"
+SUPPORT_URL="https://github.com/VoltexAI/NoxOsSrcCode"
+BUG_REPORT_URL="https://github.com/VoltexAI/NoxOsSrcCode/issues"

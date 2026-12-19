@@ -1,0 +1,6 @@
+hostname = "nox-os"
+default_user = "nox"
+graphical_desktop = true
+autologin = true
+theme = "nox-midnight"
+shell = "/usr/local/bin/nox-sh"

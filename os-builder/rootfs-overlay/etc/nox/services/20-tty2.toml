@@ -1,0 +1,14 @@
+name = "20-tty2"
+description = "Interactive nox-sh Rust shell on virtual terminal tty2"
+exec = "/usr/local/bin/nox-sh"
+args = ["--login"]
+after = ["01-network"]
+kind = "tty"
+tty = "/dev/tty2"
+restart = "always"
+enabled = true
+
+[env]
+USER = "root"
+HOME = "/root"
+TERM = "linux"

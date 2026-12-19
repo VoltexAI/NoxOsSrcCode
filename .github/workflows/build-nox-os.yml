@@ -1,0 +1,88 @@
+name: Build & Verify Nox OS
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build-and-verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain & Windows cross-target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-gnu
+
+      - name: Install OS image & cross-compilation tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            mingw-w64 \
+            qemu-system-x86 \
+            qemu-utils \
+            squashfs-tools \
+            xorriso \
+            grub-pc-bin \
+            grub-efi-amd64-bin \
+            grub-common \
+            mtools \
+            dosfstools \
+            e2fsprogs
+
+      - name: Run Rust workspace unit tests
+        run: cargo test --workspace
+
+      - name: Build Linux Nox OS platform binaries
+        run: cargo build --release --workspace
+
+      - name: Cross-compile Windows nox-vm.exe
+        run: cargo build --release -p nox-vm --target x86_64-pc-windows-gnu
+
+      - name: Build bootable Nox OS disk image & hybrid ISO
+        run: ./os-builder/build-nox-os.sh
+
+      - name: Run automated QEMU boot smoke test
+        run: ./os-builder/tests/boot-smoke-test.sh
+
+      - name: Upload Windows nox-vm.exe & Linux nox-vm artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: nox-vm-binaries
+          path: |
+            dist/nox-vm.exe
+            dist/nox-vm
+
+      - name: Upload Nox OS bootable ISO & kernel artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: nox-os-images
+          path: |
+            dist/nox-os.iso
+            dist/vmlinuz-nox
+            dist/initrd-nox.img
+
+  build-windows-native:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Test & build native Windows MSVC nox-vm.exe
+        run: |
+          cargo test -p nox-core -p nox-vm
+          cargo build --release -p nox-vm
+
+      - name: Upload native MSVC Windows nox-vm.exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: nox-vm-windows-msvc
+          path: target/release/nox-vm.exe
