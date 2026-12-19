@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Nox Control Center
+Comment=Manage Nox OS Rust services, resources, and Ubuntu software bundles
+Exec=/usr/local/bin/nox-center
+Icon=preferences-system
+Terminal=false
+Categories=System;Settings;
+StartupWMClass=Nox Control Center

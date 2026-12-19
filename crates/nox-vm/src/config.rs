@@ -65,8 +65,8 @@ fn default_ssh_port() -> u16 {
 impl VmProfile {
     pub fn default_nox() -> Self {
         let mut profile = Self {
-            name: "nox-os-desktop".into(),
-            memory_mb: 1536,
+            name: "nox-os-cosmic".into(),
+            memory_mb: 2048,
             vcpus: 2,
             engine: VmEngine::Auto,
             display: DisplayMode::Desktop,
@@ -82,7 +82,8 @@ impl VmProfile {
         profile
     }
 
-    /// Searches common relative and user directories for Nox OS boot images.
+    /// Searches common relative and user directories for Nox OS boot images,
+    /// automatically assembling `nox-os.iso` from `iso-parts/nox-os.iso.part*` if present.
     pub fn auto_discover_images(&mut self) {
         let mut roots = vec![
             PathBuf::from("."),
@@ -92,7 +93,7 @@ impl VmProfile {
         ];
         if let Ok(exe) = std::env::current_exe() {
             if let Some(dir) = exe.parent() {
-                roots.push(dir.to_path_buf());
+                roots.insert(0, dir.to_path_buf());
                 roots.push(dir.join("images"));
                 roots.push(dir.join("dist"));
             }
@@ -101,6 +102,9 @@ impl VmProfile {
         for dir in &roots {
             if self.iso_path.is_none() {
                 let p = dir.join("nox-os.iso");
+                if !p.exists() && dir.join("iso-parts").join("nox-os.iso.part00").exists() {
+                    let _ = assemble_split_iso(&dir.join("iso-parts"), &p);
+                }
                 if p.exists() {
                     self.iso_path = Some(p.display().to_string());
                 }
@@ -134,6 +138,31 @@ impl VmProfile {
             || self.disk_path.as_deref().map(Path::new).is_some_and(Path::exists)
             || self.kernel_path.as_deref().map(Path::new).is_some_and(Path::exists)
     }
+}
+
+fn assemble_split_iso(parts_dir: &Path, dest: &Path) -> Result<(), String> {
+    let mut parts: Vec<PathBuf> = fs::read_dir(parts_dir)
+        .map_err(|e| e.to_string())?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| {
+            p.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.starts_with("nox-os.iso.part"))
+        })
+        .collect();
+    if parts.is_empty() {
+        return Err("no split ISO parts found".into());
+    }
+    parts.sort();
+    let tmp = dest.with_extension("iso.tmp");
+    let mut out = fs::File::create(&tmp).map_err(|e| e.to_string())?;
+    for part in parts {
+        let mut src = fs::File::open(&part).map_err(|e| e.to_string())?;
+        std::io::copy(&mut src, &mut out).map_err(|e| e.to_string())?;
+    }
+    drop(out);
+    fs::rename(&tmp, dest).map_err(|e| e.to_string())
 }
 
 pub fn nox_vm_home() -> PathBuf {

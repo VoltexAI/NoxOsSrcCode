@@ -617,8 +617,11 @@ name = "nox-desktop"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "libc",
  "nox-core",
  "nox-ui",
+ "serde",
+ "serde_json",
  "x11rb",
 ]
 

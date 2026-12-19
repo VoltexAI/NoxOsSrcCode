@@ -15,7 +15,8 @@ It ships with **`nox-vm`** (`nox-vm.exe` for Windows & `nox-vm` for Linux), a cu
 | **Core Userland** | `rust-coreutils` (`uutils`) + `sudo-rs` | Rust replacements for POSIX coreutils (`ls`, `cp`, `mv`, `cat`, `rm`, …) and `sudo` |
 | **Interactive Shell** | `nox-sh` (`/usr/local/bin/nox-sh`) | Custom Rust shell with pipelines, redirections, aliases, history, and `sysinfo` |
 | **System Admin & TUI** | `noxctl`, `nox-pkg`, `nox-dash` | Rust service/power controller, Ubuntu `apt` bundle manager, and Ratatui live TUI dashboard |
-| **Lightweight Desktop** | `nox-desktop` (`nox-panel`, `nox-center`, `nox-wallpaper`) + Openbox + PCManFM | Linux Mint / Ubuntu-inspired dark desktop rendered in pure Rust (`tiny-skia` + `fontdue` + `x11rb`) with zero Electron/GNOME bloat |
+| **Modified COSMIC Desktop** | **Nox COSMIC** (`cosmic-comp`, `cosmic-panel`, `cosmic-applets`, `cosmic-bg`, `cosmic-launcher`, `cosmic-term`, `cosmic-files`, `cosmic-edit`) + `nox-cosmic-session` + `seatd` | 100% Rust Wayland desktop modified with Mint/Ubuntu single bottom taskbar, Midnight Mint theme & Nox wallpaper, supervised natively by `nox-init` (zero systemd), plus X11 fallback (`nox-panel` + Openbox) |
+| **Nox Desktop Apps** | `nox-center`, `nox-wallpaper`, `nox-panel` | Pure-Rust Control Center (Overview, Resources, `nox-init` Services, Software Store) running seamlessly inside COSMIC via XWayland |
 | **Windows & Linux VM** | `nox-vm` / `nox-vm.exe` | Dual-mode Rust VM: Native **Windows WHPX** (`WinHvPlatform.dll`) & **Linux KVM** x86_64 `bzImage` loader + automatic **QEMU** graphical desktop backend + native Win32/X11 GUI |
 
 ---

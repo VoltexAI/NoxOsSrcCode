@@ -1,0 +1,8 @@
+name = "03-seatd"
+description = "Lightweight seat daemon for Wayland / Modified COSMIC Desktop"
+exec = "/usr/sbin/seatd"
+args = ["-g", "video"]
+after = ["01-network"]
+kind = "simple"
+restart = "always"
+enabled = true

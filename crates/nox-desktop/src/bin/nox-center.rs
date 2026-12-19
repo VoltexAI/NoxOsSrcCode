@@ -214,7 +214,7 @@ fn render_center(
                 true,
                 theme,
             ) {
-                launch_detached("lxterminal -e /usr/local/bin/nox-sh --login");
+                launch_detached("if command -v cosmic-term >/dev/null 2>&1; then cosmic-term; else lxterminal -e /usr/local/bin/nox-sh --login; fi");
             }
             if button(
                 canvas,
@@ -224,7 +224,7 @@ fn render_center(
                 false,
                 theme,
             ) {
-                launch_detached("pcmanfm");
+                launch_detached("if command -v cosmic-files >/dev/null 2>&1; then cosmic-files; else pcmanfm; fi");
             }
             if button(
                 canvas,
@@ -234,7 +234,7 @@ fn render_center(
                 false,
                 theme,
             ) {
-                launch_detached("lxterminal -e /usr/local/bin/nox-dash");
+                launch_detached("if command -v cosmic-term >/dev/null 2>&1; then cosmic-term -e /usr/local/bin/nox-dash; else lxterminal -e /usr/local/bin/nox-dash; fi");
             }
 
             // Summary cards
@@ -439,7 +439,7 @@ fn render_center(
                     theme,
                 ) {
                     launch_detached(&format!(
-                        "lxterminal -e /usr/local/bin/nox-pkg bundle {id}"
+                        "if command -v cosmic-term >/dev/null 2>&1; then cosmic-term -e /usr/local/bin/nox-pkg bundle {id}; else lxterminal -e /usr/local/bin/nox-pkg bundle {id}; fi"
                     ));
                     *banner_msg = format!("Launched installer for bundle '{id}'");
                 }
@@ -451,10 +451,15 @@ fn render_center(
             let card = Rect::new(cx, 66.0, cw, 160.0);
             draw_card(canvas, card, theme);
             canvas.draw_text_bold(card.x + 18.0, card.y + 18.0, "Desktop Environment", 14.5, theme.text_primary);
+            let de_desc = if std::env::var("XDG_SESSION_TYPE").as_deref() == Ok("wayland") {
+                "Nox COSMIC (Modified Rust COSMIC Wayland Desktop) • Theme: Midnight Mint"
+            } else {
+                "Nox Desktop Fallback (Xorg + Openbox + Rust nox-panel) • Theme: Midnight Mint"
+            };
             canvas.draw_text(
                 card.x + 18.0,
                 card.y + 44.0,
-                "Nox Desktop (Openbox + Pure-Rust nox-panel + PCManFM) • Theme: Midnight Mint",
+                de_desc,
                 12.5,
                 theme.text_secondary,
             );

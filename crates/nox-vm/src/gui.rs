@@ -13,7 +13,7 @@ use crate::doctor::HostDiagnostics;
 
 pub fn launch_gui() -> Result<(), String> {
     let theme = Theme::midnight_mint();
-    let diag = HostDiagnostics::probe();
+    let mut diag = HostDiagnostics::probe();
     let mut profiles = load_all_profiles();
     let mut selected = 0usize;
 
@@ -44,6 +44,16 @@ pub fn launch_gui() -> Result<(), String> {
         // Check if running child exited
         if let Some(child) = running_child.as_mut() {
             if let Ok(Some(status)) = child.try_wait() {
+                if !status.success() {
+                    if let Some(mut err_pipe) = child.stderr.take() {
+                        use std::io::Read;
+                        let mut err_txt = String::new();
+                        let _ = err_pipe.read_to_string(&mut err_txt);
+                        for line in err_txt.lines().take(3) {
+                            logs.push(format!("QEMU: {line}"));
+                        }
+                    }
+                }
                 logs.push(format!("VM stopped (exit status: {status})."));
                 running_child = None;
                 dirty = true;
@@ -86,7 +96,7 @@ pub fn launch_gui() -> Result<(), String> {
                 &mut canvas,
                 &input,
                 &theme,
-                &diag,
+                &mut diag,
                 &mut profiles,
                 &mut selected,
                 &mut running_child,
@@ -105,7 +115,7 @@ fn render_vm_gui(
     canvas: &mut Canvas,
     input: &UiInput,
     theme: &Theme,
-    diag: &HostDiagnostics,
+    diag: &mut HostDiagnostics,
     profiles: &mut Vec<VmProfile>,
     selected: &mut usize,
     running_child: &mut Option<Child>,
@@ -217,6 +227,8 @@ fn render_vm_gui(
     let launch_rect = Rect::new(cx, 82.0, 190.0, 42.0);
     if !is_running {
         if button(canvas, input, launch_rect, "▶  Launch Nox OS", true, theme) {
+            *diag = HostDiagnostics::probe();
+            prof.auto_discover_images();
             let _ = save_profile(prof);
             match qemu::spawn_qemu(prof, diag) {
                 Ok((child, spec)) => {
@@ -257,14 +269,16 @@ fn render_vm_gui(
         canvas,
         input,
         Rect::new(cx + 364.0, 82.0, 160.0, 42.0),
-        "Scan OS Images",
+        "Scan Images & QEMU",
         false,
         theme,
     ) {
+        *diag = HostDiagnostics::probe();
         prof.auto_discover_images();
         logs.push(format!(
-            "Scan complete: ISO={:?} Disk={:?}",
-            prof.iso_path, prof.disk_path
+            "Scan: ISO={:?}, QEMU={}",
+            prof.iso_path,
+            diag.qemu_binary.is_some()
         ));
     }
 

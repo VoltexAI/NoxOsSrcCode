@@ -33,7 +33,7 @@ else
     echo "[1/6] Using existing release Rust binaries in target/release/..."
 fi
 
-for bin in nox-init nox-sh noxctl nox-pkg nox-dash nox-panel nox-center nox-wallpaper; do
+for bin in nox-init nox-sh noxctl nox-pkg nox-dash nox-panel nox-center nox-wallpaper nox-cosmic-session; do
     cp -f "${ROOT_DIR}/target/release/${bin}" "${STAGE_DIR}/bin/${bin}"
 done
 cp -f "${ROOT_DIR}/target/release/nox-vm" "${DIST_DIR}/nox-vm"

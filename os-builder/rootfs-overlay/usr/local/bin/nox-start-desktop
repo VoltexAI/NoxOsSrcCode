@@ -1,16 +1,44 @@
 #!/bin/sh
-# Starts Xorg on tty1 / :0 running the lightweight Nox OS Desktop Session
+# Launches Modified COSMIC Desktop (Rust Wayland via cosmic-comp + seatd) on tty1,
+# with automatic fallback to lightweight Nox X11 Desktop if no DRM/KMS device exists.
 set -u
 
-export DISPLAY=:0
+export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 export XDG_RUNTIME_DIR=/run/user/1000
 mkdir -p "$XDG_RUNTIME_DIR" /tmp/.X11-unix
 chmod 1777 /tmp/.X11-unix
 chown nox:nox "$XDG_RUNTIME_DIR" 2>/dev/null || true
 chmod 0700 "$XDG_RUNTIME_DIR" 2>/dev/null || true
 
-if id -u nox >/dev/null 2>&1; then
-    exec xinit /usr/local/bin/nox-session -- /usr/bin/Xorg :0 vt1 -nolisten tcp -noreset
-else
-    exec xinit /usr/local/bin/nox-session -- /usr/bin/Xorg :0 vt1 -nolisten tcp -noreset
+# Ensure tty1 ownership for the desktop user so seatd/cosmic-comp can activate VT1 cleanly
+if [ -e /dev/tty1 ]; then
+    chown nox:video /dev/tty1 2>/dev/null || true
 fi
+
+# Wait briefly for DRM device (/dev/dri/card0) and seatd socket
+for _ in 1 2 3 4 5 6 7 8; do
+    if [ -e /dev/dri/card0 ] && [ -S /run/seatd.sock ]; then
+        break
+    fi
+    sleep 0.4
+done
+
+# Prefer Modified COSMIC Desktop (Rust Wayland) whenever cosmic-comp & DRM/KMS are available
+if [ -x /usr/bin/cosmic-comp ] && [ -x /usr/local/bin/nox-cosmic-session ] && [ -e /dev/dri/card0 ]; then
+    echo "[nox-start-desktop] Launching Modified COSMIC Desktop (Nox COSMIC Wayland) on VT1..."
+    if id -u nox >/dev/null 2>&1; then
+        su -s /bin/sh nox -c "XDG_RUNTIME_DIR=/run/user/1000 XDG_VTNR=1 LIBSEAT_BACKEND=seatd SEATD_SOCK=/run/seatd.sock dbus-run-session -- /usr/local/bin/nox-cosmic-session" </dev/tty1 >/var/log/nox/cosmic-session.log 2>&1
+    else
+        XDG_VTNR=1 LIBSEAT_BACKEND=seatd SEATD_SOCK=/run/seatd.sock dbus-run-session -- /usr/local/bin/nox-cosmic-session </dev/tty1 >/var/log/nox/cosmic-session.log 2>&1
+    fi
+    RC=$?
+    echo "[nox-start-desktop] nox-cosmic-session exited with code $RC"
+    if [ "$RC" -eq 0 ]; then
+        exit 0
+    fi
+    echo "[nox-start-desktop] Falling back to Nox X11 Desktop..."
+fi
+
+# Fallback: lightweight Xorg + Openbox + pure-Rust nox-panel
+export DISPLAY=:0
+exec xinit /usr/local/bin/nox-session -- /usr/bin/Xorg :0 vt1 -nolisten tcp -noreset

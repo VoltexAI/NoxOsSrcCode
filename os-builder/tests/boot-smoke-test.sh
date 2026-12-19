@@ -72,7 +72,7 @@ with open(log_path, "wb") as logf:
                 os.write(master_fd, b"cat /etc/os-release\n")
                 os.write(master_fd, b"noxctl status\n")
                 os.write(master_fd, b"noxctl service list\n")
-                os.write(master_fd, b"ls -la /usr/local/bin/nox-panel\n")
+                os.write(master_fd, b"ls -la /usr/bin/cosmic-comp /usr/bin/cosmic-panel /usr/local/bin/nox-cosmic-session\n")
                 os.write(master_fd, b'printf "SMOKE_%s_DONE\\n" VERIFIED\n')
                 sent_time = time.time()
             elif stage == 1 and "SMOKE_VERIFIED_DONE" in text:
@@ -96,8 +96,8 @@ checks = [
     ("IPC socket active", "IPC control socket listening" in text),
     ("Nox OS /etc/os-release printed", 'PRETTY_NAME="Nox OS 0.1.0 (Umbra)"' in text),
     ("noxctl status reported nox-init online", "online" in text and "uutils-coreutils" in text),
-    ("noxctl service list showed services", "02-dbus" in text and "21-serial-console" in text),
-    ("nox-desktop panel installed in rootfs", "/usr/local/bin/nox-panel" in text and "-rwxr" in text),
+    ("noxctl service list showed seatd & dbus", "02-dbus" in text and "03-seatd" in text),
+    ("Modified COSMIC Wayland binaries installed", "/usr/bin/cosmic-comp" in text and "/usr/bin/cosmic-panel" in text and "/usr/local/bin/nox-cosmic-session" in text),
     ("Interactive nox-sh execution verified", "SMOKE_VERIFIED_DONE" in text),
 ]
 

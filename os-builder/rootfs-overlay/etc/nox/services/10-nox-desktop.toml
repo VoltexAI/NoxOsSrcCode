@@ -1,8 +1,8 @@
 name = "10-nox-desktop"
-description = "Nox OS Lightweight Graphical Desktop (Xorg + Openbox + Rust nox-panel)"
+description = "Nox OS Modified COSMIC Desktop (Rust Wayland) with X11 fallback"
 exec = "/usr/local/bin/nox-start-desktop"
 args = []
-after = ["01-network", "02-dbus"]
+after = ["01-network", "02-dbus", "03-seatd"]
 kind = "graphical"
 restart = "on-failure"
 restart_delay_ms = 2500

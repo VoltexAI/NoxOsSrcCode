@@ -108,7 +108,7 @@ fn render_nox_wallpaper(width: u32, height: u32) -> Canvas {
     let tw = canvas.measure_text(title, 26.0, true);
     canvas.draw_text_bold(cx - tw * 0.5, cy + emblem_r + 6.0, title, 26.0, Color::rgb(235, 243, 252));
 
-    let sub = "Lightweight Rust Platform • Ubuntu 24.04 Base";
+    let sub = "Modified COSMIC Rust Desktop • Ubuntu 24.04 Base";
     let sw = canvas.measure_text(sub, 13.5, false);
     canvas.draw_text(cx - sw * 0.5, cy + emblem_r + 42.0, sub, 13.5, Color::rgb(148, 168, 195));
 

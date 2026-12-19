@@ -1,10 +1,10 @@
-# Reproducible Ubuntu 24.04 LTS Server Minimal -> Nox OS RootFS builder
+# Reproducible Ubuntu 24.04 LTS Server Minimal -> Nox OS (Modified Rust COSMIC Desktop) builder
 FROM ubuntu:24.04
 
 ARG UBUNTU_MIRROR=""
 ENV DEBIAN_FRONTEND=noninteractive
 
-# Optionally switch to fast local/GCE Ubuntu mirror during build, then restore standard archive after
+# 1. Base Ubuntu 24.04 Server kernel, Rust userland (uutils, sudo-rs), Mesa, Wayland/seatd, and lightweight X11 fallback
 RUN if [ -n "$UBUNTU_MIRROR" ]; then \
       sed -i "s|http://archive.ubuntu.com/ubuntu/|${UBUNTU_MIRROR}|g; s|http://security.ubuntu.com/ubuntu/|${UBUNTU_MIRROR}|g" /etc/apt/sources.list.d/ubuntu.sources 2>/dev/null || true; \
     fi && \
@@ -22,28 +22,51 @@ RUN if [ -n "$UBUNTU_MIRROR" ]; then \
       apt \
       gnupg \
       dbus \
+      dbus-x11 \
       util-linux \
       procps \
       psmisc \
       rust-coreutils \
       sudo-rs \
+      seatd \
+      xwayland \
+      libgl1-mesa-dri \
+      mesa-vulkan-drivers \
+      xkb-data \
+      fonts-dejavu-core \
+      adwaita-icon-theme \
+      libgtk-3-0t64 \
+      tzdata \
       xserver-xorg-core \
       xserver-xorg-video-fbdev \
       xserver-xorg-video-vesa \
-      xserver-xorg-video-qxl \
       xserver-xorg-input-libinput \
       xinit \
       x11-xserver-utils \
       openbox \
       pcmanfm \
-      lxterminal \
-      mousepad \
-      fonts-dejavu-core \
-      adwaita-icon-theme \
-      libgtk-3-0t64 \
-      tzdata
+      lxterminal
 
-# Copy custom Nox OS Rust platform binaries (built from workspace)
+# 2. Add System76 Pop!_OS Ubuntu 24.04 (noble) repo & install cherry-picked lightweight Rust COSMIC Desktop
+RUN curl -fsSL "https://apt.pop-os.org/release/pool/noble/keyring/356a75e405d00a23889998d2e8f2508a9e67b535/pop-keyring_1.0.0~1641313934~24.04~356a75e_all.deb" -o /tmp/pop-keyring.deb && \
+    dpkg -i /tmp/pop-keyring.deb && \
+    rm -f /tmp/pop-keyring.deb && \
+    printf "deb https://apt.pop-os.org/release noble main\n" > /etc/apt/sources.list.d/pop-os-cosmic.list && \
+    apt-get update && \
+    apt-get install -y --no-install-recommends \
+      cosmic-comp \
+      cosmic-panel \
+      cosmic-applets \
+      cosmic-bg \
+      cosmic-launcher \
+      cosmic-app-library \
+      cosmic-notifications \
+      cosmic-term \
+      cosmic-files \
+      cosmic-edit \
+      cosmic-icons
+
+# 3. Copy custom Nox OS Rust platform binaries (built from workspace)
 COPY bin/nox-init /sbin/nox-init
 COPY bin/nox-sh /usr/local/bin/nox-sh
 COPY bin/noxctl /usr/local/bin/noxctl
@@ -52,13 +75,13 @@ COPY bin/nox-dash /usr/local/bin/nox-dash
 COPY bin/nox-panel /usr/local/bin/nox-panel
 COPY bin/nox-center /usr/local/bin/nox-center
 COPY bin/nox-wallpaper /usr/local/bin/nox-wallpaper
+COPY bin/nox-cosmic-session /usr/local/bin/nox-cosmic-session
 
-# Copy Nox OS overlay (configs, nox-init service manifests, Openbox theme, desktop session scripts)
+# 4. Copy Nox OS overlay (nox-init units, Modified COSMIC Midnight Mint configs, Openbox fallback)
 COPY rootfs-overlay/ /
 
-# Set executable bits, wire Rust coreutils (uutils) & sudo-rs, create 'nox' user, and rebuild initramfs
+# 5. Wire Rust coreutils & sudo-rs, brand COSMIC wallpaper/user 'nox', and rebuild initramfs
 RUN chmod +x /sbin/nox-init /usr/local/bin/nox-* /usr/local/sbin/nox-net-setup /etc/initramfs-tools/scripts/nox-live && \
-    # Wire uutils Rust coreutils in /usr/local/bin so Rust utilities take priority
     if [ -d /usr/lib/cargo/bin/coreutils ]; then \
       for bin in /usr/lib/cargo/bin/coreutils/*; do \
         [ -f "$bin" ] && [ -x "$bin" ] && ln -sf "$bin" "/usr/local/bin/$(basename "$bin")"; \
@@ -71,42 +94,36 @@ RUN chmod +x /sbin/nox-init /usr/local/bin/nox-* /usr/local/sbin/nox-net-setup /
         for tool in arch base32 base64 basename cat chmod chown cp cut date df dirname du echo env expr factor false fold head id ln ls md5sum mkdir mktemp mv nice nl nproc od paste printenv printf pwd readlink realpath rm rmdir seq sha256sum sha512sum shred shuf sleep sort split stat sync tac tail tee test timeout touch tr true truncate uname uniq unlink wc whoami yes; do \
           ln -sf "$UUTILS_BIN" "/usr/local/bin/$tool"; \
         done; \
-      else \
-        for bin in $(dpkg -L rust-coreutils 2>/dev/null | grep -E '^/usr/bin/uu-' || true); do \
-          tool="$(basename "$bin" | sed 's/^uu-//')"; \
-          ln -sf "$bin" "/usr/local/bin/$tool"; \
-        done; \
-        [ -x /usr/bin/uu-ls ] && ln -sf /usr/bin/uu-ls /usr/bin/uutils || true; \
       fi; \
     fi && \
-    # Wire sudo-rs as /usr/local/bin/sudo
     SUDO_RS_BIN="$(dpkg -L sudo-rs 2>/dev/null | grep -E '/sudo(-rs)?$' | head -n 1 || true)" && \
     if [ -f "$SUDO_RS_BIN" ] && [ -x "$SUDO_RS_BIN" ]; then \
       ln -sf "$SUDO_RS_BIN" /usr/local/bin/sudo; \
     fi && \
-    # Configure fstab, shells, and default user 'nox' (password: nox)
+    # Override COSMIC default fallback wallpaper with Nox OS Midnight Mint wallpaper
+    mkdir -p /usr/share/backgrounds/cosmic && \
+    if [ -f /usr/share/nox/wallpaper.png ]; then \
+      ln -sf /usr/share/nox/wallpaper.png /usr/share/backgrounds/cosmic/system76-cosmic-dark.png; \
+    fi && \
     printf "proc\t/proc\tproc\tdefaults\t0\t0\nsysfs\t/sys\tsysfs\tdefaults\t0\t0\n" > /etc/fstab && \
     echo "/usr/local/bin/nox-sh" >> /etc/shells && \
     echo "root:nox" | chpasswd && \
     if ! id -u nox >/dev/null 2>&1; then \
-      useradd -m -s /usr/local/bin/nox-sh -G sudo,video,audio,netdev nox 2>/dev/null || \
-      useradd -m -s /usr/local/bin/nox-sh -G sudo,video,audio nox; \
+      useradd -m -s /usr/local/bin/nox-sh -G sudo,video,input,render,audio,netdev nox 2>/dev/null || \
+      useradd -m -s /usr/local/bin/nox-sh -G sudo,video,input,audio nox; \
     fi && \
     echo "nox:nox" | chpasswd && \
-    mkdir -p /etc/sudoers.d /home/nox/Desktop /var/log/nox /run/dbus && \
+    mkdir -p /etc/sudoers.d /home/nox/Desktop /home/nox/.config /var/log/nox /run/dbus && \
+    cp -a /etc/skel/.config/. /home/nox/.config/ 2>/dev/null || true && \
     echo "nox ALL=(ALL:ALL) NOPASSWD: ALL" > /etc/sudoers.d/nox && \
     chmod 0440 /etc/sudoers.d/nox && \
-    # Create familiar desktop shortcuts on /home/nox/Desktop
-    printf "[Desktop Entry]\nType=Application\nName=Nox Terminal\nExec=lxterminal -e /usr/local/bin/nox-sh --login\nIcon=utilities-terminal\n" > /home/nox/Desktop/nox-terminal.desktop && \
+    printf "[Desktop Entry]\nType=Application\nName=Nox Terminal\nExec=cosmic-term\nIcon=utilities-terminal\n" > /home/nox/Desktop/nox-terminal.desktop && \
     printf "[Desktop Entry]\nType=Application\nName=Nox Control Center\nExec=/usr/local/bin/nox-center\nIcon=preferences-system\n" > /home/nox/Desktop/nox-center.desktop && \
-    printf "[Desktop Entry]\nType=Application\nName=File Manager\nExec=pcmanfm\nIcon=system-file-manager\n" > /home/nox/Desktop/files.desktop && \
+    printf "[Desktop Entry]\nType=Application\nName=COSMIC Files\nExec=cosmic-files\nIcon=system-file-manager\n" > /home/nox/Desktop/files.desktop && \
     chmod +x /home/nox/Desktop/*.desktop && \
     chown -R nox:nox /home/nox && \
-    # Restore standard Ubuntu global archive inside the shipped OS image so users worldwide can apt-get install
     sed -i "s|http://us-central1.gce.archive.ubuntu.com/ubuntu/|http://archive.ubuntu.com/ubuntu/|g" /etc/apt/sources.list.d/ubuntu.sources 2>/dev/null || true && \
-    # Rebuild initramfs including our nox-live script and virtio/squashfs/overlay modules
     KVER=$(ls /lib/modules | sort -V | tail -n 1) && \
     rm -f /boot/initrd.img-* && \
     update-initramfs -c -k "$KVER" && \
-    # Keep Nox OS ultra-lightweight ("livian") by clearing caches & docs
     rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/* /usr/share/doc/* /usr/share/man/* /tmp/*

@@ -1,5 +1,6 @@
 use std::path::Path;
-use std::process::{Child, Command};
+use std::process::{Child, Command, Stdio};
+use std::time::Duration;
 
 use crate::config::{DisplayMode, VmProfile};
 use crate::doctor::HostDiagnostics;
@@ -8,10 +9,16 @@ pub struct QemuLaunchSpec {
     pub binary: String,
     pub args: Vec<String>,
     pub accel_label: String,
+    pub used_hw_accel: bool,
 }
 
-/// Builds a cross-platform QEMU command tailored for Windows (WHPX/TCG) or Linux (KVM/TCG).
-pub fn build_qemu_command(profile: &VmProfile, diag: &HostDiagnostics) -> Result<QemuLaunchSpec, String> {
+/// Builds a cross-platform QEMU command tailored for Modified COSMIC Desktop (VirtIO-GPU)
+/// on Windows (WHPX/TCG) or Linux (KVM/TCG).
+pub fn build_qemu_command(
+    profile: &VmProfile,
+    diag: &HostDiagnostics,
+    force_tcg: bool,
+) -> Result<QemuLaunchSpec, String> {
     let qemu_bin = diag.qemu_binary.as_ref().ok_or_else(|| {
         #[cfg(target_os = "windows")]
         {
@@ -27,24 +34,22 @@ pub fn build_qemu_command(profile: &VmProfile, diag: &HostDiagnostics) -> Result
 
     let mut args: Vec<String> = vec![
         "-name".into(),
-        format!("Nox OS — {}", profile.name),
+        format!("Nox OS COSMIC - {}", profile.name),
         "-machine".into(),
         "q35".into(),
         "-m".into(),
-        format!("{}M", profile.memory_mb.max(512)),
+        format!("{}M", profile.memory_mb.max(1024)),
         "-smp".into(),
         profile.vcpus.max(1).to_string(),
     ];
 
-    let accel_label = if cfg!(target_os = "windows") {
-        if diag.native_hypervisor_available {
-            args.extend(["-accel".into(), "whpx,kernel-irqchip=off".into(), "-cpu".into(), "qemu64".into()]);
-            "Windows WHPX (Hardware Accelerated)".to_string()
-        } else {
-            args.extend(["-accel".into(), "tcg,thread=multi".into(), "-cpu".into(), "max".into()]);
-            "QEMU TCG Multi-Thread (Software)".to_string()
-        }
-    } else if diag.native_hypervisor_available {
+    let mut used_hw_accel = false;
+    let accel_label = if !force_tcg && cfg!(target_os = "windows") && diag.native_hypervisor_available {
+        used_hw_accel = true;
+        args.extend(["-accel".into(), "whpx,kernel-irqchip=off".into(), "-cpu".into(), "qemu64".into()]);
+        "Windows WHPX (Hardware Accelerated)".to_string()
+    } else if !force_tcg && !cfg!(target_os = "windows") && diag.native_hypervisor_available {
+        used_hw_accel = true;
         args.extend(["-accel".into(), "kvm".into(), "-cpu".into(), "host".into()]);
         "Linux KVM (Hardware Accelerated)".to_string()
     } else {
@@ -67,7 +72,7 @@ pub fn build_qemu_command(profile: &VmProfile, diag: &HostDiagnostics) -> Result
         .map(Path::new)
         .is_some_and(Path::exists);
     if has_disk {
-        let dp = profile.disk_path.as_deref().unwrap();
+        let dp = profile.disk_path.as_deref().unwrap().replace(',', ",,");
         let fmt = if dp.ends_with(".qcow2") { "qcow2" } else { "raw" };
         args.extend([
             "-drive".into(),
@@ -108,20 +113,17 @@ pub fn build_qemu_command(profile: &VmProfile, diag: &HostDiagnostics) -> Result
         args.extend(["-boot".into(), "d".into()]);
     }
 
-    // Display & input configuration
+    // Display & input configuration (VirtIO-GPU DRM/KMS for Modified COSMIC Wayland)
     match profile.display {
         DisplayMode::Desktop => {
             args.extend([
-                "-vga".into(),
-                "std".into(),
+                "-device".into(),
+                "virtio-vga,xres=1280,yres=720".into(),
                 "-device".into(),
                 "usb-ehci".into(),
                 "-device".into(),
                 "usb-tablet".into(),
             ]);
-            if cfg!(target_os = "windows") {
-                args.extend(["-display".into(), "sdl".into()]);
-            }
         }
         DisplayMode::Headless => {
             args.extend(["-nographic".into(), "-serial".into(), "mon:stdio".into()]);
@@ -132,20 +134,41 @@ pub fn build_qemu_command(profile: &VmProfile, diag: &HostDiagnostics) -> Result
         binary: qemu_bin.display().to_string(),
         args,
         accel_label,
+        used_hw_accel,
     })
 }
 
+/// Spawns QEMU; if Windows WHPX exits immediately due to host Hyper-V/VBS incompatibility,
+/// automatically retries cleanly with QEMU TCG multi-threaded acceleration.
 pub fn spawn_qemu(profile: &VmProfile, diag: &HostDiagnostics) -> Result<(Child, QemuLaunchSpec), String> {
     if !profile.has_boot_media() {
         return Err(
-            "No Nox OS boot image found (nox-os.iso, nox-os.img, or vmlinuz-nox). Build one with `./os-builder/build-nox-os.sh` or pass --iso / --disk."
+            "No Nox OS boot image found (nox-os.iso, nox-os.img, or vmlinuz-nox). Run Build or place nox-os.iso next to nox-vm."
                 .into(),
         );
     }
-    let spec = build_qemu_command(profile, diag)?;
-    let child = Command::new(&spec.binary)
-        .args(&spec.args)
-        .spawn()
-        .map_err(|e| format!("failed to launch {}: {e}", spec.binary))?;
+    let spec = build_qemu_command(profile, diag, false)?;
+    let mut child = spawn_one(&spec, profile.display == DisplayMode::Desktop)?;
+
+    if spec.used_hw_accel && profile.display == DisplayMode::Desktop {
+        std::thread::sleep(Duration::from_millis(900));
+        if let Ok(Some(status)) = child.try_wait() {
+            if !status.success() {
+                let tcg_spec = build_qemu_command(profile, diag, true)?;
+                let tcg_child = spawn_one(&tcg_spec, true)?;
+                return Ok((tcg_child, tcg_spec));
+            }
+        }
+    }
     Ok((child, spec))
+}
+
+fn spawn_one(spec: &QemuLaunchSpec, capture_stderr: bool) -> Result<Child, String> {
+    let mut cmd = Command::new(&spec.binary);
+    cmd.args(&spec.args);
+    if capture_stderr {
+        cmd.stderr(Stdio::piped());
+    }
+    cmd.spawn()
+        .map_err(|e| format!("failed to launch {}: {e}", spec.binary))
 }
