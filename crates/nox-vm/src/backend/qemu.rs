@@ -111,14 +111,17 @@ pub fn build_qemu_command(
         args.extend(["-append".into(), cmdline]);
     } else if has_iso && !has_disk {
         args.extend(["-boot".into(), "d".into()]);
+    } else if has_iso && has_disk {
+        // Boot installed disk if bootable; otherwise SeaBIOS falls straight through to the Live ISO!
+        args.extend(["-boot".into(), "order=cd,menu=on".into()]);
     }
 
-    // Display & input configuration (VirtIO-GPU DRM/KMS for Modified COSMIC Wayland)
+    // Display & input configuration (VirtIO-GPU DRM/KMS with dynamic EDID auto-resize on window resize/fullscreen)
     match profile.display {
         DisplayMode::Desktop => {
             args.extend([
                 "-device".into(),
-                "virtio-vga,xres=1280,yres=720".into(),
+                "virtio-vga,edid=on".into(),
                 "-device".into(),
                 "usb-ehci".into(),
                 "-device".into(),

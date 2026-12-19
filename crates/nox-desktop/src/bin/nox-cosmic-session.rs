@@ -107,8 +107,8 @@ fn main() {
     // Close our copy of the child socket end so EOF is detected cleanly if cosmic-comp exits
     unsafe { libc::close(comp_fd) };
 
-    // Read length-prefixed SetEnv IPC frame from cosmic-comp (with timeout)
-    let _ = session_sock.set_read_timeout(Some(Duration::from_secs(20)));
+    // Read length-prefixed SetEnv IPC frame from cosmic-comp (with generous timeout for software TCG VMs)
+    let _ = session_sock.set_read_timeout(Some(Duration::from_secs(40)));
     let mut len_buf = [0u8; 2];
     let comp_env = match session_sock.read_exact(&mut len_buf) {
         Ok(()) => {
@@ -188,6 +188,77 @@ fn main() {
         std::thread::sleep(Duration::from_millis(200));
     }
 
+    // Optional SPICE guest agent when running under virt-manager / GNOME Boxes / UTM SPICE display
+    if Path::new("/dev/virtio-ports/com.redhat.spice.0").exists()
+        && Path::new("/usr/bin/spice-vdagent").exists()
+    {
+        let child = spawn_daemon("/usr/bin/spice-vdagent", &["-x"]);
+        daemons.push(ManagedDaemon {
+            bin: "/usr/bin/spice-vdagent".into(),
+            args: vec!["-x".into()],
+            restart: false,
+            child,
+        });
+    }
+
+    // Dynamic screen resolution & VM window auto-resize watcher (bare-metal EDID + QEMU/VirtualBox/VMware)
+    let display_stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let display_stop_thread = std::sync::Arc::clone(&display_stop);
+    let runtime_dir_watcher = runtime_dir.clone();
+    let _display_watcher = std::thread::spawn(move || {
+        use std::sync::atomic::Ordering;
+        // Let cosmic-comp finish enumerating outputs before applying initial preferred mode
+        std::thread::sleep(Duration::from_millis(900));
+        let mut last_applied: HashMap<String, (u32, u32)> = HashMap::new();
+        let manual_sentinel = Path::new(&runtime_dir_watcher).join("nox-display-manual");
+
+        while !display_stop_thread.load(Ordering::Relaxed) {
+            if Path::new("/usr/bin/cosmic-randr").exists() {
+                let connected = read_connected_drm_preferred_modes();
+                for (conn, (w, h)) in connected {
+                    let pref_str = format!("{w}x{h}");
+                    // Respect manual mode picked in Control Center until hardware/VM preferred mode changes
+                    if let Ok(saved_pref) = fs::read_to_string(&manual_sentinel) {
+                        if saved_pref.trim() == pref_str {
+                            last_applied.insert(conn, (w, h));
+                            continue;
+                        } else {
+                            // VM window resized or monitor changed -> resume automatic fitting!
+                            let _ = fs::remove_file(&manual_sentinel);
+                        }
+                    }
+
+                    if last_applied.get(&conn) != Some(&(w, h)) {
+                        let was_already_set = last_applied.contains_key(&conn);
+                        let target_output = resolve_cosmic_output(&conn).unwrap_or_else(|| conn.clone());
+                        match Command::new("/usr/bin/cosmic-randr")
+                            .args(["mode", &target_output, &w.to_string(), &h.to_string()])
+                            .stdin(Stdio::null())
+                            .stdout(Stdio::null())
+                            .stderr(Stdio::piped())
+                            .output()
+                        {
+                            Ok(out) if out.status.success() => {
+                                println!("[nox-cosmic-session] Auto-fit display {target_output} -> {w}x{h}");
+                                last_applied.insert(conn, (w, h));
+                                if was_already_set {
+                                    // Refresh layer-shell wallpaper & taskbar so they immediately span full new width/height
+                                    let _ = Command::new("pkill").args(["-x", "cosmic-bg"]).status();
+                                    let _ = Command::new("pkill").args(["-x", "cosmic-panel"]).status();
+                                }
+                            }
+                            Ok(_) => {
+                                // Output might not be registered yet; retry on next tick
+                            }
+                            Err(_) => {}
+                        }
+                    }
+                }
+            }
+            std::thread::sleep(Duration::from_millis(500));
+        }
+    });
+
     // Launch Nox Control Center on first session boot if XWayland DISPLAY is available
     let welcomed = Path::new(&home).join(".nox-welcomed");
     if !welcomed.exists()
@@ -230,6 +301,8 @@ fn main() {
         std::thread::sleep(Duration::from_millis(400));
     }
 
+    display_stop.store(true, std::sync::atomic::Ordering::Relaxed);
+
     for d in &mut daemons {
         if let Some(mut ch) = d.child.take() {
             let _ = ch.kill();
@@ -238,6 +311,88 @@ fn main() {
     }
     let _ = comp_child.kill();
     let _ = comp_child.wait();
+
+    fn read_connected_drm_preferred_modes() -> Vec<(String, (u32, u32))> {
+        let mut results = Vec::new();
+        let Ok(entries) = fs::read_dir("/sys/class/drm") else {
+            return results;
+        };
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().to_string();
+            if !name.starts_with("card") || !name.contains('-') || name.contains("Writeback") {
+                continue;
+            }
+            let status = fs::read_to_string(entry.path().join("status")).unwrap_or_default();
+            if status.trim() != "connected" {
+                continue;
+            }
+            let modes = fs::read_to_string(entry.path().join("modes")).unwrap_or_default();
+            if let Some(first) = modes.lines().find(|l| l.contains('x')) {
+                if let Some((ws, hs)) = first.trim().split_once('x') {
+                    if let (Ok(w), Ok(h)) = (ws.parse::<u32>(), hs.parse::<u32>()) {
+                        if w >= 640 && h >= 480 {
+                            let conn = name
+                                .split_once('-')
+                                .map(|(_, c)| c.to_string())
+                                .unwrap_or(name);
+                            results.push((conn, (w, h)));
+                        }
+                    }
+                }
+            }
+        }
+        results
+    }
+
+    fn resolve_cosmic_output(drm_conn: &str) -> Option<String> {
+        let out = Command::new("/usr/bin/cosmic-randr")
+            .arg("list")
+            .stdin(Stdio::null())
+            .output()
+            .ok()?;
+        if !out.status.success() {
+            return None;
+        }
+        let raw = String::from_utf8_lossy(&out.stdout);
+        let txt = strip_ansi(&raw);
+        let mut outputs: Vec<String> = Vec::new();
+        for line in txt.lines() {
+            let trimmed = line.trim();
+            if !line.starts_with(' ') && !line.starts_with('\t') && !trimmed.is_empty() {
+                if let Some(name) = trimmed.split_whitespace().next() {
+                    let clean = name.trim_end_matches(':').to_string();
+                    if !clean.is_empty() && !clean.eq_ignore_ascii_case("modes") {
+                        outputs.push(clean);
+                    }
+                }
+            }
+        }
+        if let Some(exact) = outputs.iter().find(|o| o.eq_ignore_ascii_case(drm_conn)) {
+            return Some(exact.clone());
+        }
+        if outputs.len() == 1 {
+            return outputs.into_iter().next();
+        }
+        None
+    }
+
+    fn strip_ansi(s: &str) -> String {
+        let mut out = String::with_capacity(s.len());
+        let mut chars = s.chars().peekable();
+        while let Some(c) = chars.next() {
+            if c == '\x1b' && chars.peek() == Some(&'[') {
+                chars.next();
+                for ch in chars.by_ref() {
+                    if ch.is_ascii_alphabetic() {
+                        break;
+                    }
+                }
+            } else {
+                out.push(c);
+            }
+        }
+        out
+    }
 
     fn spawn_daemon(bin: &str, args: &[&str]) -> Option<Child> {
         match Command::new(bin).args(args).stdin(Stdio::null()).spawn() {

@@ -1,11 +1,11 @@
 #!/bin/sh
-# Custom lightweight initramfs boot script for Nox OS Live ISO (boot=nox-live)
+# Custom lightweight initramfs boot script for Nox OS Live ISO/USB (boot=nox-live)
 # Mounts LABEL=NOX_OS ISO/USB -> filesystem.squashfs + writable tmpfs overlayfs -> /sbin/nox-init
 
 mountroot() {
     log_begin_msg "Mounting Nox OS Live SquashFS + OverlayFS"
 
-    for mod in loop squashfs overlay isofs sr_mod cdrom ahci ata_piix virtio_blk virtio_pci virtio_scsi sd_mod usb_storage; do
+    for mod in loop squashfs overlay isofs vfat sr_mod cdrom ahci ata_piix virtio_blk virtio_pci virtio_scsi sd_mod nvme nvme_core usb_storage uas xhci_pci ehci_pci; do
         modprobe "$mod" 2>/dev/null || true
     done
 
@@ -14,8 +14,13 @@ mountroot() {
     mkdir -p /run/nox-live/rw/upper /run/nox-live/rw/work
 
     FOUND=""
-    for attempt in 1 2 3 4 5 6 7 8 9 10; do
-        for dev in /dev/sr0 /dev/sr1 /dev/vda /dev/vdb /dev/sda /dev/sda1 /dev/sdb /dev/sdb1; do
+    for attempt in 1 2 3 4 5 6 7 8 9 10 11 12; do
+        CANDS=""
+        if command -v blkid >/dev/null 2>&1; then
+            LBL="$(blkid -L NOX_OS 2>/dev/null || true)"
+            [ -n "$LBL" ] && CANDS="$LBL"
+        fi
+        for dev in $CANDS /dev/disk/by-label/NOX_OS /dev/sr* /dev/vd* /dev/sd* /dev/nvme* /dev/hd*; do
             [ -b "$dev" ] || continue
             if mount -o ro "$dev" /run/nox-live/iso 2>/dev/null; then
                 if [ -f /run/nox-live/iso/live/filesystem.squashfs ]; then

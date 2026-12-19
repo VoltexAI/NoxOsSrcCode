@@ -1,6 +1,4 @@
-use std::process::Child;
-#[cfg(target_os = "windows")]
-use std::process::Command;
+use std::process::{Child, Command};
 use std::time::Duration;
 
 use nox_core::{format_bytes, NOX_NAME, NOX_VERSION};
@@ -12,7 +10,7 @@ use crate::config::{load_all_profiles, save_profile, DisplayMode, VmEngine, VmPr
 use crate::doctor::HostDiagnostics;
 
 pub fn launch_gui() -> Result<(), String> {
-    let theme = Theme::midnight_mint();
+    let theme = Theme::nox_crimson();
     let mut diag = HostDiagnostics::probe();
     let mut profiles = load_all_profiles();
     let mut selected = 0usize;
@@ -424,21 +422,46 @@ fn render_vm_gui(
         };
     }
 
-    let media_text = if let Some(iso) = &prof.iso_path {
-        format!("ISO Image: {iso}")
-    } else if let Some(disk) = &prof.disk_path {
-        format!("Disk Image: {disk}")
-    } else if let Some(k) = &prof.kernel_path {
-        format!("Kernel Image: {k}")
-    } else {
-        "No boot image detected — place nox-os.iso or nox-os.img next to nox-vm".to_string()
+    if prof.disk_path.is_none()
+        && button(
+            canvas,
+            input,
+            Rect::new(cfg_card.x + 530.0, cfg_card.y + 44.0, 152.0, 34.0),
+            "+ Create 20G Disk",
+            false,
+            theme,
+        )
+    {
+        match create_virtual_disk(diag) {
+            Ok(path) => {
+                prof.disk_path = Some(path.clone());
+                let _ = save_profile(prof);
+                logs.push(format!(
+                    "Created 20 GB virtual disk at {path}. Launch VM and click 'Install Nox OS'!"
+                ));
+            }
+            Err(e) => logs.push(format!("Disk creation failed: {e}")),
+        }
+    }
+
+    let media_text = match (&prof.iso_path, &prof.disk_path) {
+        (Some(iso), Some(disk)) => format!("ISO: {iso}   |   Disk: {disk}"),
+        (Some(iso), None) => format!("ISO Image: {iso} (Live Mode — click '+ Create 20G Disk' to install)"),
+        (None, Some(disk)) => format!("Disk Image: {disk}"),
+        (None, None) => {
+            if let Some(k) = &prof.kernel_path {
+                format!("Kernel Image: {k}")
+            } else {
+                "No boot image detected — place nox-os.iso next to nox-vm".to_string()
+            }
+        }
     };
     canvas.draw_text_clipped(
         cfg_card.x + 16.0,
         cfg_card.y + 94.0,
         cfg_card.w - 32.0,
         &media_text,
-        12.5,
+        12.0,
         if prof.has_boot_media() {
             theme.accent
         } else {
@@ -449,7 +472,10 @@ fn render_vm_gui(
     canvas.draw_text(
         cfg_card.x + 16.0,
         cfg_card.y + 118.0,
-        &format!("SSH Port Forwarding: localhost:{} -> Nox OS :22", prof.ssh_port),
+        &format!(
+            "Dynamic Resolution: Auto-fits QEMU window/fullscreen   |   SSH: localhost:{} -> :22",
+            prof.ssh_port
+        ),
         11.5,
         theme.text_muted,
     );
@@ -473,4 +499,49 @@ fn render_vm_gui(
         );
         ly += 18.0;
     }
+}
+
+fn create_virtual_disk(diag: &HostDiagnostics) -> Result<String, String> {
+    let base_dir = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|d| d.to_path_buf()))
+        .unwrap_or_else(|| std::path::PathBuf::from("."));
+
+    // Try `qemu-img create -f qcow2` first (tiny ~196 KB thin-provisioned file growing up to 20 GB)
+    let qemu_img = diag
+        .qemu_binary
+        .as_ref()
+        .and_then(|q| q.parent().map(|d| {
+            let name = if cfg!(target_os = "windows") {
+                "qemu-img.exe"
+            } else {
+                "qemu-img"
+            };
+            d.join(name)
+        }))
+        .filter(|p| p.exists())
+        .unwrap_or_else(|| {
+            std::path::PathBuf::from(if cfg!(target_os = "windows") {
+                "qemu-img.exe"
+            } else {
+                "qemu-img"
+            })
+        });
+
+    let qcow_path = base_dir.join("nox-disk.qcow2");
+    if let Ok(st) = Command::new(&qemu_img)
+        .args(["create", "-f", "qcow2", &qcow_path.to_string_lossy(), "20G"])
+        .status()
+    {
+        if st.success() && qcow_path.exists() {
+            return Ok(qcow_path.display().to_string());
+        }
+    }
+
+    // Fallback: create sparse 8 GB raw disk image directly in Rust
+    let raw_path = base_dir.join("nox-disk.img");
+    let f = std::fs::File::create(&raw_path).map_err(|e| format!("create {}: {e}", raw_path.display()))?;
+    f.set_len(8 * 1024 * 1024 * 1024)
+        .map_err(|e| format!("resize {}: {e}", raw_path.display()))?;
+    Ok(raw_path.display().to_string())
 }

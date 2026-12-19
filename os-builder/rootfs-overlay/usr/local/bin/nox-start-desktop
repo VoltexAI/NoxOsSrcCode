@@ -4,30 +4,47 @@
 set -u
 
 export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
-export XDG_RUNTIME_DIR=/run/user/1000
+
+# Read configured default user from /etc/nox/nox.toml (supports custom users created by nox-install)
+DESKTOP_USER="nox"
+if [ -f /etc/nox/nox.toml ]; then
+    PARSED_USER="$(awk -F'"' '/^default_user[[:space:]]*=/ {print $2; exit}' /etc/nox/nox.toml 2>/dev/null || true)"
+    if [ -n "$PARSED_USER" ] && id -u "$PARSED_USER" >/dev/null 2>&1; then
+        DESKTOP_USER="$PARSED_USER"
+    fi
+fi
+
+if id -u "$DESKTOP_USER" >/dev/null 2>&1; then
+    DESKTOP_UID="$(id -u "$DESKTOP_USER")"
+else
+    DESKTOP_USER="root"
+    DESKTOP_UID="0"
+fi
+
+export XDG_RUNTIME_DIR="/run/user/${DESKTOP_UID}"
 mkdir -p "$XDG_RUNTIME_DIR" /tmp/.X11-unix
 chmod 1777 /tmp/.X11-unix
-chown nox:nox "$XDG_RUNTIME_DIR" 2>/dev/null || true
+chown "${DESKTOP_USER}:${DESKTOP_USER}" "$XDG_RUNTIME_DIR" 2>/dev/null || true
 chmod 0700 "$XDG_RUNTIME_DIR" 2>/dev/null || true
 
 # Ensure tty1 ownership for the desktop user so seatd/cosmic-comp can activate VT1 cleanly
 if [ -e /dev/tty1 ]; then
-    chown nox:video /dev/tty1 2>/dev/null || true
+    chown "${DESKTOP_USER}:video" /dev/tty1 2>/dev/null || true
 fi
 
-# Wait briefly for DRM device (/dev/dri/card0) and seatd socket
-for _ in 1 2 3 4 5 6 7 8; do
-    if [ -e /dev/dri/card0 ] && [ -S /run/seatd.sock ]; then
+# Wait briefly for any DRM GPU (/dev/dri/card*) and seatd socket
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+    if ls /dev/dri/card* >/dev/null 2>&1 && [ -S /run/seatd.sock ]; then
         break
     fi
     sleep 0.4
 done
 
 # Prefer Modified COSMIC Desktop (Rust Wayland) whenever cosmic-comp & DRM/KMS are available
-if [ -x /usr/bin/cosmic-comp ] && [ -x /usr/local/bin/nox-cosmic-session ] && [ -e /dev/dri/card0 ]; then
-    echo "[nox-start-desktop] Launching Modified COSMIC Desktop (Nox COSMIC Wayland) on VT1..."
-    if id -u nox >/dev/null 2>&1; then
-        su -s /bin/sh nox -c "XDG_RUNTIME_DIR=/run/user/1000 XDG_VTNR=1 LIBSEAT_BACKEND=seatd SEATD_SOCK=/run/seatd.sock dbus-run-session -- /usr/local/bin/nox-cosmic-session" </dev/tty1 >/var/log/nox/cosmic-session.log 2>&1
+if [ -x /usr/bin/cosmic-comp ] && [ -x /usr/local/bin/nox-cosmic-session ] && ls /dev/dri/card* >/dev/null 2>&1; then
+    echo "[nox-start-desktop] Launching Modified COSMIC Desktop (Nox COSMIC Wayland) for '${DESKTOP_USER}' on VT1..."
+    if [ "$DESKTOP_USER" != "root" ]; then
+        su -s /bin/sh "$DESKTOP_USER" -c "XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR} XDG_VTNR=1 LIBSEAT_BACKEND=seatd SEATD_SOCK=/run/seatd.sock dbus-run-session -- /usr/local/bin/nox-cosmic-session" </dev/tty1 >/var/log/nox/cosmic-session.log 2>&1
     else
         XDG_VTNR=1 LIBSEAT_BACKEND=seatd SEATD_SOCK=/run/seatd.sock dbus-run-session -- /usr/local/bin/nox-cosmic-session </dev/tty1 >/var/log/nox/cosmic-session.log 2>&1
     fi

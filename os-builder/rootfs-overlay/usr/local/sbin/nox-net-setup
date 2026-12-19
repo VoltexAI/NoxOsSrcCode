@@ -2,11 +2,11 @@
 # Nox OS early hardware module, udev tagging, and DHCP network setup (run as oneshot by nox-init)
 set -u
 
-for mod in virtio_pci virtio_blk virtio_net virtio_gpu bochs drm drm_kms_helper evdev usbhid hid_generic; do
+for mod in virtio_pci virtio_blk virtio_net virtio_gpu virtio_input vmwgfx vboxvideo qxl bochs simpledrm drm drm_kms_helper evdev usbhid hid_generic; do
     modprobe "$mod" 2>/dev/null || true
 done
 
-# Start udevd & trigger coldplug so libinput/cosmic-comp detect DRM GPUs, keyboards, and mice
+# Start udevd & trigger coldplug so libinput/cosmic-comp detect bare-metal Intel/AMD/NVIDIA & VM GPUs, keyboards, and mice
 UDEVD=""
 for cand in /usr/lib/systemd/systemd-udevd /lib/systemd/systemd-udevd /sbin/udevd; do
     if [ -x "$cand" ]; then UDEVD="$cand"; break; fi
@@ -15,8 +15,11 @@ if [ -n "$UDEVD" ]; then
     "$UDEVD" --daemon 2>/dev/null || true
     udevadm trigger --type=subsystems --action=add 2>/dev/null || true
     udevadm trigger --type=devices --action=add 2>/dev/null || true
-    udevadm settle --timeout=5 2>/dev/null || true
+    udevadm settle --timeout=6 2>/dev/null || true
 fi
+
+# Mount remaining /etc/fstab filesystems (e.g. /boot/efi on installed systems)
+mount -a 2>/dev/null || true
 
 # Ensure desktop user group (video/input) has clean access to DRM & input devices
 chgrp video /dev/dri/* 2>/dev/null || true

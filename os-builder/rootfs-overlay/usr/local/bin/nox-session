@@ -7,13 +7,41 @@ export SHELL="/usr/local/bin/nox-sh"
 export XDG_CURRENT_DESKTOP="Nox"
 export GTK_THEME="Adwaita:dark"
 
-# Ensure user home environment if launched from root Xorg wrapper
-if [ "$(id -u)" -eq 0 ] && id -u nox >/dev/null 2>&1; then
-    exec su -s /bin/sh nox -c "DISPLAY=${DISPLAY:-:0} /usr/local/bin/nox-session"
+# Determine configured desktop user from /etc/nox/nox.toml
+DESKTOP_USER="nox"
+if [ -f /etc/nox/nox.toml ]; then
+    PARSED_USER="$(awk -F'"' '/^default_user[[:space:]]*=/ {print $2; exit}' /etc/nox/nox.toml 2>/dev/null || true)"
+    if [ -n "$PARSED_USER" ] && id -u "$PARSED_USER" >/dev/null 2>&1; then
+        DESKTOP_USER="$PARSED_USER"
+    fi
 fi
 
-export HOME="${HOME:-/home/nox}"
+# Ensure user home environment if launched from root Xorg wrapper
+if [ "$(id -u)" -eq 0 ] && id -u "$DESKTOP_USER" >/dev/null 2>&1; then
+    exec su -s /bin/sh "$DESKTOP_USER" -c "DISPLAY=${DISPLAY:-:0} /usr/local/bin/nox-session"
+fi
+
+export HOME="${HOME:-/home/${DESKTOP_USER}}"
 cd "$HOME" 2>/dev/null || true
+
+# Apply native/preferred monitor resolution immediately and watch DRM hotplug/VM resize
+if command -v xrandr >/dev/null 2>&1; then
+    xrandr --auto 2>/dev/null || true
+    (
+        LAST_MODES=""
+        while true; do
+            CUR_MODES="$(head -n 1 /sys/class/drm/card*-*/modes 2>/dev/null | tr '\n' ';' || true)"
+            if [ -n "$CUR_MODES" ] && [ "$CUR_MODES" != "$LAST_MODES" ]; then
+                xrandr --auto 2>/dev/null || true
+                LAST_MODES="$CUR_MODES"
+            fi
+            sleep 1
+        done
+    ) &
+    WATCH_PID=$!
+else
+    WATCH_PID=""
+fi
 
 # Start lightweight Openbox window manager first
 openbox --config-file /etc/xdg/openbox/rc.xml &
@@ -26,7 +54,7 @@ if [ ! -f "$WALLPAPER" ]; then
     WALLPAPER="/tmp/nox-wallpaper.png"
 fi
 
-# Start lightweight desktop & icons manager with pre-rendered Midnight Mint wallpaper
+# Start lightweight desktop & icons manager with custom Obsidian Crimson wallpaper
 if command -v pcmanfm >/dev/null 2>&1 && [ -f "$WALLPAPER" ]; then
     mkdir -p "$HOME/.config/pcmanfm/default"
     if [ ! -f "$HOME/.config/pcmanfm/default/desktop-items-0.conf" ] && [ -f /etc/skel/.config/pcmanfm/default/desktop-items-0.conf ]; then
@@ -47,3 +75,4 @@ if [ ! -f "$HOME/.nox-welcomed" ]; then
 fi
 
 wait "$OB_PID"
+[ -n "$WATCH_PID" ] && kill "$WATCH_PID" 2>/dev/null || true

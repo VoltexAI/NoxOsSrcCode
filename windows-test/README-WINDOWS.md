@@ -1,36 +1,35 @@
-# Testing Nox OS (Modified COSMIC Rust Desktop) on Windows 10 / 11
+# Running & Installing Nox OS 0.1.0 (Umbra) on Windows, VirtualBox, VMware, or Real PCs
 
-This folder (`windows-test/`) is self-contained so you can test **Nox OS 0.1.0 (Umbra)** with the **Modified COSMIC Rust Desktop** straight on Windows after cloning or downloading the repo from GitHub.
+Nox OS is distributed as a **single complete, unsplit, hybrid BIOS + UEFI installable ISO** (`nox-os.iso`) on GitHub Releases — no split parts required:
 
-## Contents
-
-- `Run-Nox-OS.bat` — **One-click launcher** (assembles `nox-os.iso` automatically on first run, checks SHA-256, and opens the Nox VM Manager GUI)
-- `Run-Nox-OS.ps1` — Interactive PowerShell test menu (Desktop GUI, Direct Desktop, Headless serial shell, Native WHPX microVM, QEMU installer)
-- `nox-vm.exe` — Standalone 2.9 MB Windows x86_64 VM app (native Win32 GUI + VirtIO-GPU DRM/KMS for COSMIC Wayland + Windows WHPX hypervisor + automatic TCG fallback; zero external DLL dependencies, and also auto-assembles `iso-parts/` if double-clicked directly)
-- `iso-parts/` — Split 48 MB chunks of `nox-os.iso` (500 MB hybrid BIOS/UEFI Live ISO with full Rust COSMIC Wayland Desktop + Rust userland) + SHA-256 checksum
-- `vmlinuz-nox` & `initrd-nox.img` — Ubuntu 24.04 Server virtual kernel + Nox live initramfs
+- **Direct Download (GitHub Release `v0.1.0`):** https://github.com/VoltexAI/NoxOsSrcCode/releases/tag/v0.1.0
+  - `nox-os.iso` — Single complete installable ISO (flash to USB with Rufus/BalenaEtcher/Ventoy, or attach to VirtualBox, VMware, QEMU, Hyper-V, or `nox-vm.exe`)
+  - `NoxOS-0.1.0-Windows-Ready.zip` — Complete bundle containing `nox-os.iso`, `nox-vm.exe`, `Run-Nox-OS.bat`, and `Run-Nox-OS.ps1`
+  - `nox-vm.exe` — Standalone Windows x86_64 Nox VM Manager
 
 ---
 
-## Quick Start (3 Steps)
+## Option 1 — Quick Run or Install on Windows via `nox-vm.exe`
 
-1. **Clone or download the repo** and open the `windows-test` folder on Windows 10/11.
-2. **Double-click `Run-Nox-OS.bat`** (or double-click `nox-vm.exe` directly).
-   - On first run, it automatically reassembles `nox-os.iso` and verifies the SHA-256 checksum.
-   - Then it opens the **Nox VM Manager** window configured for 2048 MiB RAM and `virtio-vga` (for smooth COSMIC Wayland graphics).
-3. If QEMU isn't installed on your Windows PC yet, click **Install QEMU** inside the Nox VM Manager window (or run `winget install --id SoftwareFreedomConservancy.QEMU -e`), then click **▶ Launch Nox OS**.
+1. Extract `NoxOS-0.1.0-Windows-Ready.zip` (or download `nox-os.iso` next to `nox-vm.exe`).
+2. Double-click **`Run-Nox-OS.bat`** (or **`nox-vm.exe`** directly).
+3. If QEMU is not installed yet, click **Install QEMU** inside Nox VM Manager (or run `winget install --id SoftwareFreedomConservancy.QEMU -e`).
+4. *(Optional — to permanently install Nox OS onto a virtual hard drive)* click **`+ Create 20G Disk`** inside Nox VM Manager.
+5. Click **`▶ Launch Nox OS`**.
+   - **Dynamic Screen Resize:** Drag the QEMU window border, maximize it, or press `Ctrl+Alt+F` for fullscreen — Nox OS automatically adjusts to any screen resolution!
+   - **Real Disk Install:** Inside Nox OS, click the **Install Nox OS** icon on the bottom taskbar (or run `nox-install` in terminal) to partition the disk (GPT + Legacy BIOS & UEFI GRUB2) and install permanently.
 
 ---
 
-## Inside Nox OS (Modified COSMIC Desktop)
+## Option 2 — VirtualBox / VMware / Real PC (USB Install)
 
-- **Desktop user:** `nox` / password `nox` (auto-login enabled, passwordless `sudo-rs`)
-- **Root user:** `root` / password `nox`
-- **Modified COSMIC Bottom Taskbar (Left to Right):**
-  - COSMIC App Library · COSMIC Launcher · **Nox Control Center** · **COSMIC Terminal (`nox-sh`)** · **COSMIC Files** · **COSMIC Edit** · **Nox System Monitor (`nox-dash`)**
-  - Right tray: Tiling switcher · Audio · Network · Clock · Power Menu
-- **Useful commands inside COSMIC Terminal (`nox-sh`):**
-  - `sysinfo` — Nox OS hardware & Rust userland info
-  - `noxctl status` / `noxctl service list` — Inspect Rust PID 1 (`nox-init`) & `seatd` services
-  - `nox-dash` — Full-screen live TUI resource monitor
-  - `nox-pkg bundle list` / `nox-pkg bundle browser` — Install Ubuntu apps & bundles
+- **Real Laptop / Desktop PC:** Flash `nox-os.iso` to a USB stick using **Rufus** (DD or ISO mode), **Ventoy**, or **balenaEtcher**, boot from USB (Legacy BIOS or UEFI), and click **Install Nox OS** on the taskbar. Full Ubuntu 24.04 `linux-image-generic` GPU drivers (Intel, AMD, NVIDIA) automatically match your monitor's native resolution.
+- **VirtualBox / VMware:** Create a Linux (Ubuntu 64-bit) VM with 2 GB RAM, 20 GB disk, and attach `nox-os.iso` as the optical drive (VMSVGA graphics recommended). Resizing the VM window automatically resizes Nox OS.
+
+---
+
+## Inside Nox OS (Modified COSMIC Rust Desktop)
+
+- **Live User:** `nox` / password `nox` (auto-login enabled, passwordless `sudo-rs`)
+- **Display Settings:** Open **Nox Control Center -> Display & Screen** for Auto-Fit Screen, resolution presets (`1280x720` up to `4K`), and HiDPI scaling (`100%`–`200%`)
+- **CLI Tools:** `nox-install`, `noxctl status`, `nox-dash`, `nox-pkg`, `cosmic-randr list`

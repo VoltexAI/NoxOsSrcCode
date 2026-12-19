@@ -1,10 +1,14 @@
-# Modules embedded into Nox OS initramfs for instant VM & bare-metal boot
+# Modules embedded into Nox OS initramfs for instant VM & bare-metal (USB/NVMe/SATA) boot
 virtio_pci
 virtio_blk
 virtio_net
 virtio_scsi
 virtio_gpu
+virtio_input
 ext4
+vfat
+nls_cp437
+nls_iso8859_1
 squashfs
 overlay
 loop
@@ -14,3 +18,11 @@ sr_mod
 ata_piix
 ahci
 sd_mod
+nvme
+nvme_core
+usb_storage
+uas
+xhci_pci
+ehci_pci
+ohci_pci
+dm_mod

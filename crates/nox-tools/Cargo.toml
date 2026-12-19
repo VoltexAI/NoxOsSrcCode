@@ -16,6 +16,10 @@ path = "src/bin/nox-pkg.rs"
 name = "nox-dash"
 path = "src/bin/nox-dash.rs"
 
+[[bin]]
+name = "nox-install"
+path = "src/bin/nox-install.rs"
+
 [dependencies]
 nox-core = { path = "../nox-core" }
 clap.workspace = true

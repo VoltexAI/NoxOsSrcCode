@@ -1,3 +1,6 @@
+use std::fs;
+use std::path::Path;
+use std::process::Command;
 use std::time::{Duration, Instant};
 
 use nox_core::ipc::{send_request, IpcRequest, IpcResponse};
@@ -11,10 +14,32 @@ use nox_ui::{Canvas, Color, NativeWindow, Rect, Theme, UiInput, WindowConfig, Wi
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Tab {
     Overview,
+    Display,
     Resources,
     Services,
     Software,
     Settings,
+}
+
+#[derive(Clone, Debug)]
+struct DisplayState {
+    output_name: String,
+    current_res: String,
+    preferred_res: String,
+    scale: String,
+    backend: String,
+}
+
+impl Default for DisplayState {
+    fn default() -> Self {
+        Self {
+            output_name: "Virtual-1".into(),
+            current_res: "Auto".into(),
+            preferred_res: "Auto".into(),
+            scale: "100%".into(),
+            backend: "Wayland / DRM".into(),
+        }
+    }
 }
 
 fn main() {
@@ -23,8 +48,8 @@ fn main() {
         return;
     }
 
-    let theme = Theme::midnight_mint();
-    let mut win = match NativeWindow::create(WindowConfig::normal("Nox Control Center", 920, 600)) {
+    let theme = Theme::nox_crimson();
+    let mut win = match NativeWindow::create(WindowConfig::normal("Nox Control Center", 940, 620)) {
         Ok(w) => w,
         Err(e) => {
             eprintln!("nox-center: {e}");
@@ -41,7 +66,10 @@ fn main() {
     let mut cpu_hist: Vec<f32> = vec![0.0; 48];
     let mut snap = SystemSnapshot::collect(0.0);
     let mut services = fetch_services();
-    let mut banner_msg = String::from("Welcome to Nox OS — lightweight Rust platform on Ubuntu 24.04");
+    let mut display = probe_display_state();
+    let is_live_iso = Path::new("/run/nox-live/iso").exists()
+        || Path::new("/usr/share/applications/nox-install.desktop").exists();
+    let mut banner_msg = String::from("Nox OS — Obsidian Crimson Rust platform on Ubuntu 24.04 LTS");
     let mut last_refresh = Instant::now();
     let mut dirty = true;
 
@@ -80,6 +108,9 @@ fn main() {
             }
             snap = SystemSnapshot::collect(pct);
             services = fetch_services();
+            if tab == Tab::Display {
+                display = probe_display_state();
+            }
             last_refresh = Instant::now();
             dirty = true;
         }
@@ -93,6 +124,8 @@ fn main() {
                 &snap,
                 &cpu_hist,
                 &mut services,
+                &mut display,
+                is_live_iso,
                 &mut banner_msg,
             );
             let _ = win.present(&mut canvas);
@@ -112,6 +145,8 @@ fn render_center(
     snap: &SystemSnapshot,
     cpu_hist: &[f32],
     services: &mut Vec<ServiceStatus>,
+    display: &mut DisplayState,
+    is_live_iso: bool,
     banner_msg: &mut String,
 ) {
     let w = canvas.width() as f32;
@@ -119,7 +154,7 @@ fn render_center(
     canvas.clear(theme.bg_deep);
 
     // Sidebar
-    let side_w = 210.0;
+    let side_w = 216.0;
     canvas.fill_rect(Rect::new(0.0, 0.0, side_w, h), theme.bg_panel);
     canvas.draw_line(side_w, 0.0, side_w, h, 1.0, theme.border);
 
@@ -135,6 +170,7 @@ fn render_center(
 
     let tabs = [
         (Tab::Overview, "Overview"),
+        (Tab::Display, "Display & Screen"),
         (Tab::Resources, "Resources"),
         (Tab::Services, "Services (nox-init)"),
         (Tab::Software, "Software Store"),
@@ -144,6 +180,9 @@ fn render_center(
     for (t, label) in tabs {
         if nav_item(canvas, input, Rect::new(12.0, ty, side_w - 24.0, 38.0), label, *tab == t, theme) {
             *tab = t;
+            if t == Tab::Display {
+                *display = probe_display_state();
+            }
         }
         ty += 44.0;
     }
@@ -174,7 +213,7 @@ fn render_center(
             canvas.draw_text(
                 cx,
                 52.0,
-                "Ultra-lightweight Rust desktop platform built on Ubuntu 24.04 LTS Server",
+                "Lightweight Rust desktop platform built on Ubuntu 24.04 LTS Server",
                 13.0,
                 theme.text_secondary,
             );
@@ -205,36 +244,64 @@ fn render_center(
 
             // Quick Actions
             canvas.draw_text_bold(cx, 276.0, "Quick Launch", 15.0, theme.text_primary);
-            let btn_w = (cw - 30.0) / 3.0;
+            let cols = if is_live_iso { 4.0 } else { 3.0 };
+            let gap = 12.0;
+            let btn_w = (cw - gap * (cols - 1.0)) / cols;
             if button(
                 canvas,
                 input,
                 Rect::new(cx, 306.0, btn_w, 42.0),
-                "Open Nox Terminal",
+                if is_live_iso { "Install Nox OS" } else { "Nox Terminal" },
                 true,
                 theme,
             ) {
-                launch_detached("if command -v cosmic-term >/dev/null 2>&1; then cosmic-term; else lxterminal -e /usr/local/bin/nox-sh --login; fi");
+                if is_live_iso {
+                    launch_detached("if command -v cosmic-term >/dev/null 2>&1; then cosmic-term -e /usr/local/bin/nox-install; else lxterminal -e /usr/local/bin/nox-install; fi");
+                    *banner_msg = "Launched Nox OS Disk Installer (BIOS + UEFI)".into();
+                } else {
+                    launch_detached("if command -v cosmic-term >/dev/null 2>&1; then cosmic-term; else lxterminal -e /usr/local/bin/nox-sh --login; fi");
+                }
             }
             if button(
                 canvas,
                 input,
-                Rect::new(cx + btn_w + 15.0, 306.0, btn_w, 42.0),
-                "Open File Manager",
+                Rect::new(cx + (btn_w + gap), 306.0, btn_w, 42.0),
+                if is_live_iso { "Nox Terminal" } else { "File Manager" },
                 false,
                 theme,
             ) {
-                launch_detached("if command -v cosmic-files >/dev/null 2>&1; then cosmic-files; else pcmanfm; fi");
+                if is_live_iso {
+                    launch_detached("if command -v cosmic-term >/dev/null 2>&1; then cosmic-term; else lxterminal -e /usr/local/bin/nox-sh --login; fi");
+                } else {
+                    launch_detached("if command -v cosmic-files >/dev/null 2>&1; then cosmic-files; else pcmanfm; fi");
+                }
             }
             if button(
                 canvas,
                 input,
-                Rect::new(cx + (btn_w + 15.0) * 2.0, 306.0, btn_w, 42.0),
-                "Launch TUI Monitor",
+                Rect::new(cx + (btn_w + gap) * 2.0, 306.0, btn_w, 42.0),
+                if is_live_iso { "File Manager" } else { "System Monitor" },
                 false,
                 theme,
             ) {
-                launch_detached("if command -v cosmic-term >/dev/null 2>&1; then cosmic-term -e /usr/local/bin/nox-dash; else lxterminal -e /usr/local/bin/nox-dash; fi");
+                if is_live_iso {
+                    launch_detached("if command -v cosmic-files >/dev/null 2>&1; then cosmic-files; else pcmanfm; fi");
+                } else {
+                    launch_detached("if command -v cosmic-term >/dev/null 2>&1; then cosmic-term -e /usr/local/bin/nox-dash; else lxterminal -e /usr/local/bin/nox-dash; fi");
+                }
+            }
+            if is_live_iso
+                && button(
+                    canvas,
+                    input,
+                    Rect::new(cx + (btn_w + gap) * 3.0, 306.0, btn_w, 42.0),
+                    "Display Setup",
+                    false,
+                    theme,
+                )
+            {
+                *tab = Tab::Display;
+                *display = probe_display_state();
             }
 
             // Summary cards
@@ -284,6 +351,114 @@ fn render_center(
                 12.5,
                 theme.text_secondary,
             );
+        }
+        Tab::Display => {
+            canvas.draw_text_bold(cx, 24.0, "Display & Resolution", 22.0, theme.text_primary);
+            canvas.draw_text(
+                cx,
+                52.0,
+                "Automatic screen & VM window resize via DRM/EDID + cosmic-randr",
+                12.5,
+                theme.text_secondary,
+            );
+
+            let info_card = Rect::new(cx, 84.0, cw, 132.0);
+            draw_card(canvas, info_card, theme);
+            canvas.draw_text_bold(info_card.x + 18.0, info_card.y + 16.0, "Connected Output", 14.0, theme.text_primary);
+            canvas.draw_text(
+                info_card.x + 18.0,
+                info_card.y + 44.0,
+                &format!(
+                    "Output: {}   |   Active: {}   |   Preferred (EDID): {}   |   Scale: {}",
+                    display.output_name, display.current_res, display.preferred_res, display.scale
+                ),
+                12.5,
+                theme.text_secondary,
+            );
+            canvas.draw_text(
+                info_card.x + 18.0,
+                info_card.y + 68.0,
+                &format!("Graphics Backend: {}  (auto-adjusts on monitor hotplug or VM window resize)", display.backend),
+                12.0,
+                theme.text_muted,
+            );
+
+            if button(
+                canvas,
+                input,
+                Rect::new(info_card.x + 18.0, info_card.y + 92.0, 190.0, 32.0),
+                "Auto-Fit Screen Now",
+                true,
+                theme,
+            ) {
+                *banner_msg = apply_auto_fit(display);
+                *display = probe_display_state();
+            }
+            if button(
+                canvas,
+                input,
+                Rect::new(info_card.x + 220.0, info_card.y + 92.0, 140.0, 32.0),
+                "Refresh Outputs",
+                false,
+                theme,
+            ) {
+                *display = probe_display_state();
+                *banner_msg = format!("Detected display {} ({})", display.output_name, display.current_res);
+            }
+
+            // Resolution presets
+            let res_card = Rect::new(cx, 234.0, cw, 152.0);
+            draw_card(canvas, res_card, theme);
+            canvas.draw_text_bold(res_card.x + 18.0, res_card.y + 16.0, "Resolution Presets", 14.0, theme.text_primary);
+            canvas.draw_text(
+                res_card.x + 18.0,
+                res_card.y + 38.0,
+                "Choose a manual mode or drag/maximize your VM window to resize dynamically:",
+                12.0,
+                theme.text_muted,
+            );
+
+            let presets: &[(u32, u32, &str)] = &[
+                (1280, 720, "1280 x 720 (HD)"),
+                (1366, 768, "1366 x 768 (Laptop)"),
+                (1600, 900, "1600 x 900 (HD+)"),
+                (1920, 1080, "1920 x 1080 (FHD)"),
+                (2560, 1440, "2560 x 1440 (QHD)"),
+                (3840, 2160, "3840 x 2160 (4K)"),
+            ];
+            let p_cols = 3;
+            let p_gap = 12.0;
+            let p_w = (res_card.w - 36.0 - p_gap * (p_cols as f32 - 1.0)) / p_cols as f32;
+            for (idx, &(rw, rh, label)) in presets.iter().enumerate() {
+                let col = (idx % p_cols) as f32;
+                let row = (idx / p_cols) as f32;
+                let rx = res_card.x + 18.0 + col * (p_w + p_gap);
+                let ry = res_card.y + 66.0 + row * 40.0;
+                let is_cur = display.current_res == format!("{rw}x{rh}");
+                if button(canvas, input, Rect::new(rx, ry, p_w, 32.0), label, is_cur, theme) {
+                    *banner_msg = apply_resolution(&display.output_name, rw, rh, None);
+                    *display = probe_display_state();
+                }
+            }
+
+            // UI Scaling presets
+            let scale_card = Rect::new(cx, 404.0, cw, 112.0);
+            draw_card(canvas, scale_card, theme);
+            canvas.draw_text_bold(scale_card.x + 18.0, scale_card.y + 16.0, "Display Scaling (HiDPI)", 14.0, theme.text_primary);
+            let scales: &[(f32, &str)] = &[
+                (1.0, "100% (Native)"),
+                (1.25, "125%"),
+                (1.5, "150%"),
+                (2.0, "200% (HiDPI)"),
+            ];
+            let s_w = (scale_card.w - 36.0 - 36.0) / 4.0;
+            for (idx, &(sf, label)) in scales.iter().enumerate() {
+                let sx = scale_card.x + 18.0 + idx as f32 * (s_w + 12.0);
+                if button(canvas, input, Rect::new(sx, scale_card.y + 52.0, s_w, 36.0), label, false, theme) {
+                    *banner_msg = apply_scale(display, sf);
+                    *display = probe_display_state();
+                }
+            }
         }
         Tab::Resources => {
             canvas.draw_text_bold(cx, 24.0, "System Resources", 22.0, theme.text_primary);
@@ -448,13 +623,13 @@ fn render_center(
         }
         Tab::Settings => {
             canvas.draw_text_bold(cx, 24.0, "System & Power", 22.0, theme.text_primary);
-            let card = Rect::new(cx, 66.0, cw, 160.0);
+            let card = Rect::new(cx, 66.0, cw, 162.0);
             draw_card(canvas, card, theme);
             canvas.draw_text_bold(card.x + 18.0, card.y + 18.0, "Desktop Environment", 14.5, theme.text_primary);
             let de_desc = if std::env::var("XDG_SESSION_TYPE").as_deref() == Ok("wayland") {
-                "Nox COSMIC (Modified Rust COSMIC Wayland Desktop) • Theme: Midnight Mint"
+                "Nox COSMIC (Modified Rust COSMIC Wayland Desktop) • Theme: Obsidian Crimson"
             } else {
-                "Nox Desktop Fallback (Xorg + Openbox + Rust nox-panel) • Theme: Midnight Mint"
+                "Nox Desktop Fallback (Xorg + Openbox + Rust nox-panel) • Theme: Obsidian Crimson"
             };
             canvas.draw_text(
                 card.x + 18.0,
@@ -474,15 +649,28 @@ fn render_center(
                 canvas,
                 input,
                 Rect::new(card.x + 18.0, card.y + 106.0, 176.0, 36.0),
-                "Regenerate Wallpaper",
+                "Refresh Wallpaper",
                 false,
                 theme,
             ) {
                 launch_detached("/usr/local/bin/nox-wallpaper");
                 *banner_msg = "Refreshed Nox OS desktop wallpaper".into();
             }
+            if is_live_iso
+                && button(
+                    canvas,
+                    input,
+                    Rect::new(card.x + 208.0, card.y + 106.0, 196.0, 36.0),
+                    "Install Nox OS to Disk",
+                    true,
+                    theme,
+                )
+            {
+                launch_detached("if command -v cosmic-term >/dev/null 2>&1; then cosmic-term -e /usr/local/bin/nox-install; else lxterminal -e /usr/local/bin/nox-install; fi");
+                *banner_msg = "Launched Nox OS Disk Installer (GPT + BIOS & UEFI)".into();
+            }
 
-            let pcard = Rect::new(cx, 246.0, cw, 110.0);
+            let pcard = Rect::new(cx, 248.0, cw, 110.0);
             draw_card(canvas, pcard, theme);
             canvas.draw_text_bold(pcard.x + 18.0, pcard.y + 16.0, "Power Controls (via nox-init)", 14.5, theme.text_primary);
             if button(
@@ -519,4 +707,230 @@ fn fetch_services() -> Vec<ServiceStatus> {
         Ok(IpcResponse::Services { services }) => services,
         _ => Vec::new(),
     }
+}
+
+fn probe_display_state() -> DisplayState {
+    let mut st = DisplayState::default();
+    let is_wayland = std::env::var("WAYLAND_DISPLAY").is_ok()
+        || std::env::var("XDG_SESSION_TYPE").as_deref() == Ok("wayland");
+    st.backend = if is_wayland {
+        "COSMIC Wayland (cosmic-randr)".into()
+    } else {
+        "X11 / XRandR".into()
+    };
+
+    // Read preferred EDID mode from Linux DRM sysfs
+    if let Some((conn, pref)) = read_drm_preferred_mode() {
+        st.output_name = conn;
+        st.preferred_res = pref;
+    }
+
+    // Query cosmic-randr list when available on Wayland
+    if is_wayland {
+        if let Ok(out) = Command::new("cosmic-randr").arg("list").output() {
+            if out.status.success() {
+                let raw = String::from_utf8_lossy(&out.stdout);
+                let txt = strip_ansi(&raw);
+                for line in txt.lines() {
+                    let trimmed = line.trim();
+                    if !line.starts_with(' ') && !line.starts_with('\t') && !trimmed.is_empty() {
+                        if let Some(name) = trimmed.split_whitespace().next() {
+                            if !name.eq_ignore_ascii_case("modes:") {
+                                st.output_name = name.trim_end_matches(':').to_string();
+                            }
+                        }
+                    }
+                    if trimmed.contains("(current)") {
+                        if let Some(res) = trimmed.split_whitespace().next() {
+                            if res.contains('x') {
+                                st.current_res = res.to_string();
+                            }
+                        }
+                    }
+                    if let Some(rest) = trimmed.strip_prefix("Scale:") {
+                        st.scale = rest.trim().to_string();
+                    }
+                }
+            }
+        }
+    } else if let Ok(out) = Command::new("xrandr").arg("--current").output() {
+        if out.status.success() {
+            let txt = String::from_utf8_lossy(&out.stdout);
+            for line in txt.lines() {
+                if line.contains(" connected") {
+                    if let Some(name) = line.split_whitespace().next() {
+                        st.output_name = name.to_string();
+                    }
+                }
+                if line.contains('*') {
+                    if let Some(res) = line.split_whitespace().next() {
+                        st.current_res = res.to_string();
+                    }
+                }
+            }
+        }
+    }
+
+    if st.current_res == "Auto" && st.preferred_res != "Auto" {
+        st.current_res = st.preferred_res.clone();
+    }
+    st
+}
+
+fn strip_ansi(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut chars = s.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\x1b' && chars.peek() == Some(&'[') {
+            chars.next();
+            for ch in chars.by_ref() {
+                if ch.is_ascii_alphabetic() {
+                    break;
+                }
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+fn read_drm_modes() -> Vec<(String, Vec<(u32, u32)>)> {
+    let mut results = Vec::new();
+    let Ok(entries) = fs::read_dir("/sys/class/drm") else {
+        return results;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().to_string();
+        if !name.starts_with("card") || !name.contains('-') || name.contains("Writeback") {
+            continue;
+        }
+        let status = fs::read_to_string(entry.path().join("status")).unwrap_or_default();
+        if status.trim() != "connected" {
+            continue;
+        }
+        let modes_raw = fs::read_to_string(entry.path().join("modes")).unwrap_or_default();
+        let modes: Vec<(u32, u32)> = modes_raw.lines().filter_map(parse_wh).collect();
+        if !modes.is_empty() {
+            let conn = name
+                .split_once('-')
+                .map(|(_, c)| c.to_string())
+                .unwrap_or(name);
+            results.push((conn, modes));
+        }
+    }
+    results
+}
+
+fn read_drm_preferred_mode() -> Option<(String, String)> {
+    let all = read_drm_modes();
+    let (conn, modes) = all.into_iter().next()?;
+    let (w, h) = modes.into_iter().next()?;
+    Some((conn, format!("{w}x{h}")))
+}
+
+fn find_nearest_drm_mode(target_w: u32, target_h: u32) -> Option<(u32, u32)> {
+    let all = read_drm_modes();
+    let (_, modes) = all.into_iter().next()?;
+    modes
+        .into_iter()
+        .min_by_key(|&(w, h)| w.abs_diff(target_w) + h.abs_diff(target_h))
+        .filter(|&(w, h)| w.abs_diff(target_w) <= 64 && h.abs_diff(target_h) <= 64)
+}
+
+fn apply_auto_fit(display: &DisplayState) -> String {
+    if let Ok(rt) = std::env::var("XDG_RUNTIME_DIR") {
+        let _ = fs::remove_file(Path::new(&rt).join("nox-display-manual"));
+    }
+    if let Some((conn, pref)) = read_drm_preferred_mode() {
+        if let Some((w, h)) = parse_wh(&pref) {
+            let target = if display.output_name.is_empty() {
+                conn
+            } else {
+                display.output_name.clone()
+            };
+            return apply_resolution(&target, w, h, None);
+        }
+    }
+    let _ = Command::new("xrandr").arg("--auto").status();
+    "Auto-fit display mode applied".into()
+}
+
+fn apply_scale(display: &DisplayState, scale: f32) -> String {
+    let (w, h) = parse_wh(&display.current_res)
+        .or_else(|| parse_wh(&display.preferred_res))
+        .unwrap_or((1280, 720));
+    apply_resolution(&display.output_name, w, h, Some(scale))
+}
+
+fn apply_resolution(output: &str, w: u32, h: u32, scale: Option<f32>) -> String {
+    // Record manual mode alongside current DRM preferred mode so dynamic window resizes
+    // still take over automatically whenever the host VM window changes size later.
+    if let Ok(rt) = std::env::var("XDG_RUNTIME_DIR") {
+        let pref = read_drm_preferred_mode()
+            .map(|(_, m)| m)
+            .unwrap_or_default();
+        let _ = fs::write(
+            Path::new(&rt).join("nox-display-manual"),
+            format!("{pref}\n"),
+        );
+    }
+
+    if std::env::var("WAYLAND_DISPLAY").is_ok() {
+        let run_cosmic_randr = |rw: u32, rh: u32| {
+            let mut cmd = Command::new("cosmic-randr");
+            cmd.args(["mode", output, &rw.to_string(), &rh.to_string()]);
+            if let Some(sc) = scale {
+                cmd.args(["--scale", &format!("{sc:.2}")]);
+            }
+            cmd.output()
+        };
+
+        match run_cosmic_randr(w, h) {
+            Ok(out) if out.status.success() => {
+                let _ = Command::new("pkill").args(["-x", "cosmic-bg"]).status();
+                let _ = Command::new("pkill").args(["-x", "cosmic-panel"]).status();
+                if let Some(sc) = scale {
+                    format!("Applied {w}x{h} @ {:.0}% on {output}", sc * 100.0)
+                } else {
+                    format!("Applied {w}x{h} on {output}")
+                }
+            }
+            Ok(out) => {
+                // If exact preset isn't in EDID (e.g. 1366x768 vs 1360x768 on QEMU), try nearest DRM mode
+                if let Some((nw, nh)) = find_nearest_drm_mode(w, h) {
+                    if (nw, nh) != (w, h) {
+                        if let Ok(out2) = run_cosmic_randr(nw, nh) {
+                            if out2.status.success() {
+                                let _ = Command::new("pkill").args(["-x", "cosmic-bg"]).status();
+                                let _ = Command::new("pkill").args(["-x", "cosmic-panel"]).status();
+                                return format!("Applied nearest mode {nw}x{nh} on {output}");
+                            }
+                        }
+                    }
+                }
+                let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+                if err.is_empty() {
+                    format!("Mode {w}x{h} unsupported on {output}")
+                } else {
+                    format!("cosmic-randr: {err}")
+                }
+            }
+            Err(e) => format!("cosmic-randr unavailable: {e}"),
+        }
+    } else {
+        let mode = format!("{w}x{h}");
+        match Command::new("xrandr")
+            .args(["--output", output, "--mode", &mode])
+            .status()
+        {
+            Ok(st) if st.success() => format!("Applied {mode} on {output}"),
+            _ => format!("Mode {mode} unavailable on {output}"),
+        }
+    }
+}
+
+fn parse_wh(s: &str) -> Option<(u32, u32)> {
+    let (w, h) = s.trim().split_once('x')?;
+    Some((w.parse().ok()?, h.parse().ok()?))
 }

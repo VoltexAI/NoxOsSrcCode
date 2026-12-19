@@ -33,7 +33,7 @@ else
     echo "[1/6] Using existing release Rust binaries in target/release/..."
 fi
 
-for bin in nox-init nox-sh noxctl nox-pkg nox-dash nox-panel nox-center nox-wallpaper nox-cosmic-session; do
+for bin in nox-init nox-sh noxctl nox-pkg nox-dash nox-install nox-panel nox-center nox-wallpaper nox-cosmic-session; do
     cp -f "${ROOT_DIR}/target/release/${bin}" "${STAGE_DIR}/bin/${bin}"
 done
 cp -f "${ROOT_DIR}/target/release/nox-vm" "${DIST_DIR}/nox-vm"
@@ -109,7 +109,7 @@ cat > "${ISO_DIR}/boot/grub/grub.cfg" << 'EOF'
 set default=0
 set timeout=5
 
-menuentry "Nox OS 0.1.0 (Umbra) — Lightweight Rust Desktop" {
+menuentry "Nox OS 0.1.0 (Umbra) — Live Desktop & Installer" {
     linux /live/vmlinuz boot=nox-live init=/sbin/nox-init console=tty0 console=ttyS0,115200 quiet
     initrd /live/initrd.img
 }

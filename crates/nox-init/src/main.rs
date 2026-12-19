@@ -76,13 +76,14 @@ fn main() {
         headless = true;
     }
 
+    let active_hostname = std::fs::read_to_string("/etc/hostname")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| cfg.hostname.clone());
+
     if is_pid1 {
-        let hostname = std::fs::read_to_string("/etc/hostname")
-            .ok()
-            .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| cfg.hostname.clone());
-        mount::set_system_hostname(&hostname);
+        mount::set_system_hostname(&active_hostname);
 
         unsafe {
             libc::signal(libc::SIGTERM, handle_poweroff as *const () as usize);
@@ -98,15 +99,15 @@ fn main() {
     }
 
     println!();
-    println!("\x1b[1;36m━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\x1b[0m");
+    println!("\x1b[1;31m━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\x1b[0m");
     println!(
-        "\x1b[1;32m  ☽  {NOX_NAME} {NOX_VERSION} \"{NOX_CODENAME}\" — Custom Rust PID {} Init\x1b[0m",
+        "\x1b[1;37m  ❖  {NOX_NAME} {NOX_VERSION} \"{NOX_CODENAME}\" — Custom Rust PID {} Init\x1b[0m",
         std::process::id()
     );
-    println!("\x1b[1;36m━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\x1b[0m");
+    println!("\x1b[1;31m━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\x1b[0m");
     println!(
         "\x1b[32m[  OK  ]\x1b[0m Mounted early virtual filesystems & set hostname '{}'",
-        cfg.hostname
+        active_hostname
     );
 
     let ipc_rx = match control::start_ipc_server(&socket_path) {

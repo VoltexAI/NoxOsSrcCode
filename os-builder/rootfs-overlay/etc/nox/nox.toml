@@ -2,5 +2,5 @@ hostname = "nox-os"
 default_user = "nox"
 graphical_desktop = true
 autologin = true
-theme = "nox-midnight"
+theme = "nox-crimson"
 shell = "/usr/local/bin/nox-sh"

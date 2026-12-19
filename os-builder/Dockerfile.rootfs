@@ -10,7 +10,7 @@ RUN if [ -n "$UBUNTU_MIRROR" ]; then \
     fi && \
     apt-get update && \
     apt-get install -y --no-install-recommends \
-      linux-image-virtual \
+      linux-image-generic \
       initramfs-tools \
       kmod \
       udev \
@@ -37,6 +37,14 @@ RUN if [ -n "$UBUNTU_MIRROR" ]; then \
       adwaita-icon-theme \
       libgtk-3-0t64 \
       tzdata \
+      grub-pc-bin \
+      grub-efi-amd64-bin \
+      grub2-common \
+      parted \
+      dosfstools \
+      e2fsprogs \
+      rsync \
+      spice-vdagent \
       xserver-xorg-core \
       xserver-xorg-video-fbdev \
       xserver-xorg-video-vesa \
@@ -61,6 +69,7 @@ RUN curl -fsSL "https://apt.pop-os.org/release/pool/noble/keyring/356a75e405d00a
       cosmic-launcher \
       cosmic-app-library \
       cosmic-notifications \
+      cosmic-randr \
       cosmic-term \
       cosmic-files \
       cosmic-edit \
@@ -72,12 +81,13 @@ COPY bin/nox-sh /usr/local/bin/nox-sh
 COPY bin/noxctl /usr/local/bin/noxctl
 COPY bin/nox-pkg /usr/local/bin/nox-pkg
 COPY bin/nox-dash /usr/local/bin/nox-dash
+COPY bin/nox-install /usr/local/bin/nox-install
 COPY bin/nox-panel /usr/local/bin/nox-panel
 COPY bin/nox-center /usr/local/bin/nox-center
 COPY bin/nox-wallpaper /usr/local/bin/nox-wallpaper
 COPY bin/nox-cosmic-session /usr/local/bin/nox-cosmic-session
 
-# 4. Copy Nox OS overlay (nox-init units, Modified COSMIC Midnight Mint configs, Openbox fallback)
+# 4. Copy Nox OS overlay (nox-init units, Modified COSMIC Obsidian Crimson configs, Openbox fallback)
 COPY rootfs-overlay/ /
 
 # 5. Wire Rust coreutils & sudo-rs, brand COSMIC wallpaper/user 'nox', and rebuild initramfs
@@ -111,6 +121,7 @@ RUN chmod +x /sbin/nox-init /usr/local/bin/nox-* /usr/local/sbin/nox-net-setup /
       cp -f /usr/share/nox/icons/nox-start.svg "$theme_root/scalable/apps/nox-start.svg"; \
       cp -f /usr/share/nox/icons/nox-settings.svg "$theme_root/scalable/apps/nox-settings.svg"; \
       cp -f /usr/share/nox/icons/nox-monitor.svg "$theme_root/scalable/apps/nox-monitor.svg"; \
+      cp -f /usr/share/nox/icons/nox-install.svg "$theme_root/scalable/apps/nox-install.svg"; \
       cp -f /usr/share/nox/icons/nox-start.svg "$theme_root/scalable/apps/com.system76.CosmicAppLibrary.svg"; \
       cp -f /usr/share/nox/icons/nox-search.svg "$theme_root/scalable/apps/com.system76.CosmicLauncher.svg"; \
       cp -f /usr/share/nox/icons/nox-files.svg "$theme_root/scalable/apps/com.system76.CosmicFiles.svg"; \
@@ -140,8 +151,9 @@ RUN chmod +x /sbin/nox-init /usr/local/bin/nox-* /usr/local/sbin/nox-net-setup /
     cp -a /etc/skel/.config/. /home/nox/.config/ 2>/dev/null || true && \
     echo "nox ALL=(ALL:ALL) NOPASSWD: ALL" > /etc/sudoers.d/nox && \
     chmod 0440 /etc/sudoers.d/nox && \
+    cp -f /usr/share/applications/nox-install.desktop /home/nox/Desktop/nox-install.desktop && \
     printf "[Desktop Entry]\nType=Application\nName=Nox Terminal\nExec=cosmic-term\nIcon=utilities-terminal\n" > /home/nox/Desktop/nox-terminal.desktop && \
-    printf "[Desktop Entry]\nType=Application\nName=Nox Control Center\nExec=/usr/local/bin/nox-center\nIcon=preferences-system\n" > /home/nox/Desktop/nox-center.desktop && \
+    printf "[Desktop Entry]\nType=Application\nName=Nox Control Center\nExec=/usr/local/bin/nox-center\nIcon=nox-settings\n" > /home/nox/Desktop/nox-center.desktop && \
     printf "[Desktop Entry]\nType=Application\nName=COSMIC Files\nExec=cosmic-files\nIcon=system-file-manager\n" > /home/nox/Desktop/files.desktop && \
     chmod +x /home/nox/Desktop/*.desktop && \
     chown -R nox:nox /home/nox && \

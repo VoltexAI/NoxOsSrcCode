@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Install Nox OS
+Comment=Install Nox OS permanently onto a physical or virtual disk (BIOS + UEFI)
+Exec=/bin/sh -c "if command -v cosmic-term >/dev/null 2>&1; then cosmic-term -e /usr/local/bin/nox-install; else lxterminal -e /usr/local/bin/nox-install; fi"
+Icon=nox-install
+Terminal=false
+Categories=System;Settings;

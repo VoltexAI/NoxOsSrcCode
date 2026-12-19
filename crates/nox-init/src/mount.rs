@@ -4,17 +4,9 @@ pub fn mount_early_filesystems() {
     use std::fs;
     use std::os::unix::fs::PermissionsExt;
 
-    let mounts: &[(&str, &str, &str, libc::c_ulong, &str)] = &[
-        ("proc", "/proc", "proc", 0, ""),
-        ("sysfs", "/sys", "sysfs", 0, ""),
-        ("devtmpfs", "/dev", "devtmpfs", 0, "mode=0755"),
-        ("devpts", "/dev/pts", "devpts", 0, "gid=5,mode=0620"),
-        ("tmpfs", "/dev/shm", "tmpfs", 0, "mode=1777"),
-        ("tmpfs", "/run", "tmpfs", 0, "mode=0755"),
-        ("tmpfs", "/tmp", "tmpfs", 0, "mode=1777"),
-    ];
-
-    for &(src, target, fstype, flags, data) in mounts {
+    // Mount /proc first so we can inspect /proc/mounts and avoid overmounting
+    // initramfs mounts such as /run (which holds /run/nox-live/iso and /run/nox-live/ro).
+    let mount_one = |src: &str, target: &str, fstype: &str, flags: libc::c_ulong, data: &str| {
         let _ = fs::create_dir_all(target);
         let c_src = CString::new(src).unwrap();
         let c_target = CString::new(target).unwrap();
@@ -36,11 +28,34 @@ pub fn mount_early_filesystems() {
         };
         if rc != 0 {
             let err = std::io::Error::last_os_error();
-            // EBUSY means already mounted by initramfs — expected and fine.
             if err.raw_os_error() != Some(libc::EBUSY) {
                 eprintln!("[nox-init] mount {target} ({fstype}) warning: {err}");
             }
         }
+    };
+
+    mount_one("proc", "/proc", "proc", 0, "");
+
+    let mounted_targets: Vec<String> = fs::read_to_string("/proc/mounts")
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|line| line.split_whitespace().nth(1).map(|s| s.to_string()))
+        .collect();
+
+    let mounts: &[(&str, &str, &str, libc::c_ulong, &str)] = &[
+        ("sysfs", "/sys", "sysfs", 0, ""),
+        ("devtmpfs", "/dev", "devtmpfs", 0, "mode=0755"),
+        ("devpts", "/dev/pts", "devpts", 0, "gid=5,mode=0620"),
+        ("tmpfs", "/dev/shm", "tmpfs", 0, "mode=1777"),
+        ("tmpfs", "/run", "tmpfs", 0, "mode=0755"),
+        ("tmpfs", "/tmp", "tmpfs", 0, "mode=1777"),
+    ];
+
+    for &(src, target, fstype, flags, data) in mounts {
+        if mounted_targets.iter().any(|m| m == target) {
+            continue;
+        }
+        mount_one(src, target, fstype, flags, data);
     }
 
     // Remount root filesystem read-write

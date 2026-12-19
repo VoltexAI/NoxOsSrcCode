@@ -110,7 +110,7 @@ impl VmProfile {
                 }
             }
             if self.disk_path.is_none() {
-                for cand in ["nox-os.img", "nox-os.qcow2", "nox-rootfs.img"] {
+                for cand in ["nox-disk.qcow2", "nox-disk.img", "nox-os.qcow2", "nox-os.img", "nox-rootfs.img"] {
                     let p = dir.join(cand);
                     if p.exists() {
                         self.disk_path = Some(p.display().to_string());
