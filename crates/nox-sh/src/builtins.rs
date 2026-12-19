@@ -136,18 +136,18 @@ pub fn print_sysinfo() {
     };
 
     println!();
-    println!("  \x1b[1;32m      ▄▄▄▄▄      \x1b[0m  \x1b[1;32m{user}\x1b[0m@\x1b[1;36m{}\x1b[0m", snap.hostname);
-    println!("  \x1b[1;32m    ▄███████▄    \x1b[0m  ──────────────────────────────");
-    println!("  \x1b[1;32m   █████▀  ▀██   \x1b[0m  \x1b[1mOS:\x1b[0m       {}", snap.os_name);
-    println!("  \x1b[1;32m   █████    \x1b[1;34m●\x1b[1;32m    \x1b[0m  \x1b[1mBase:\x1b[0m     {}", snap.base_distro);
-    println!("  \x1b[1;32m   █████▄  ▄██   \x1b[0m  \x1b[1mKernel:\x1b[0m   {} ({})", snap.kernel, snap.arch);
+    println!("  \x1b[1;31m  ▄▄▄▄▄▄  ▄▄▄▄▄▄ \x1b[0m  \x1b[1;31m{user}\x1b[0m@\x1b[1;37m{}\x1b[0m", snap.hostname);
+    println!("  \x1b[1;31m  ██  ██  ██  ██ \x1b[0m  ──────────────────────────────");
+    println!("  \x1b[1;31m  ██████  ██████ \x1b[0m  \x1b[1mOS:\x1b[0m       {}", snap.os_name);
+    println!("  \x1b[1;31m                 \x1b[0m  \x1b[1mBase:\x1b[0m     {}", snap.base_distro);
+    println!("  \x1b[1;31m  ██████  ██████ \x1b[0m  \x1b[1mKernel:\x1b[0m   {} ({})", snap.kernel, snap.arch);
     let init_label = if snap.init_system == "nox-init" {
         "nox-init (Rust PID 1)".to_string()
     } else {
         snap.init_system.clone()
     };
-    println!("  \x1b[1;32m    ▀███████▀    \x1b[0m  \x1b[1mInit:\x1b[0m     {init_label}");
-    println!("  \x1b[1;32m      ▀▀▀▀▀      \x1b[0m  \x1b[1mShell:\x1b[0m    nox-sh {NOX_VERSION} (Rust)");
+    println!("  \x1b[1;31m  ██  ██  ██  ██ \x1b[0m  \x1b[1mInit:\x1b[0m     {init_label}");
+    println!("  \x1b[1;31m  ▀▀▀▀▀▀  ▀▀▀▀▀▀ \x1b[0m  \x1b[1mShell:\x1b[0m    nox-sh {NOX_VERSION} (Rust)");
     println!("                     \x1b[1mUserland:\x1b[0m {coreutils}");
     println!("                     \x1b[1mCPU:\x1b[0m      {} ({} cores)", snap.cpu_model, snap.cpu_cores);
     println!("                     \x1b[1mMemory:\x1b[0m   {mem_used} / {mem_total}");

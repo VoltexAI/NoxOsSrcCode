@@ -112,13 +112,17 @@ impl NativeWindow {
         unsafe {
             let hinstance = GetModuleHandleW(null());
             let class_name = to_wide("NoxUiWindowClass");
+            let app_icon = windows_sys::Win32::UI::WindowsAndMessaging::LoadIconW(
+                hinstance,
+                1usize as *const u16,
+            );
             let wc = WNDCLASSW {
                 style: CS_HREDRAW | CS_VREDRAW,
                 lpfnWndProc: Some(wnd_proc),
                 cbClsExtra: 0,
                 cbWndExtra: 0,
                 hInstance: hinstance,
-                hIcon: null_mut(),
+                hIcon: app_icon,
                 hCursor: LoadCursorW(null_mut(), IDC_ARROW),
                 hbrBackground: null_mut(),
                 lpszMenuName: null(),

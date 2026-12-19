@@ -219,15 +219,51 @@ impl Canvas {
         }
     }
 
+    /// Draws the signature Nox OS 4-tile perspective emblem with circular cutouts.
     pub fn draw_nox_logo(&mut self, cx: f32, cy: f32, radius: f32, accent: Color, bg: Color) {
-        self.fill_circle(cx, cy, radius, accent);
-        self.fill_circle(cx + radius * 0.32, cy - radius * 0.16, radius * 0.72, bg);
-        self.fill_circle(
-            cx + radius * 0.44,
-            cy - radius * 0.24,
-            radius * 0.22,
-            Color::rgb(108, 114, 245),
-        );
+        let s = radius * 2.0;
+        let x0 = cx - radius;
+        let y0 = cy - radius;
+        let p = |nx: f32, ny: f32| (x0 + nx * s, y0 + ny * s);
+
+        let quads: [[(f32, f32); 4]; 4] = [
+            // Top-left perspective tile
+            [p(0.10, 0.20), p(0.47, 0.14), p(0.47, 0.475), p(0.10, 0.475)],
+            // Top-right perspective tile
+            [p(0.53, 0.13), p(0.90, 0.07), p(0.90, 0.475), p(0.53, 0.475)],
+            // Bottom-left perspective tile
+            [p(0.10, 0.525), p(0.47, 0.525), p(0.47, 0.86), p(0.10, 0.80)],
+            // Bottom-right perspective tile
+            [p(0.53, 0.525), p(0.90, 0.525), p(0.90, 0.93), p(0.53, 0.87)],
+        ];
+
+        let mut paint = Paint::default();
+        paint.set_color(accent.to_skia());
+        paint.anti_alias = true;
+        for q in quads {
+            let mut pb = PathBuilder::new();
+            pb.move_to(q[0].0, q[0].1);
+            pb.line_to(q[1].0, q[1].1);
+            pb.line_to(q[2].0, q[2].1);
+            pb.line_to(q[3].0, q[3].1);
+            pb.close();
+            if let Some(path) = pb.finish() {
+                self.pixmap
+                    .fill_path(&path, &paint, FillRule::Winding, Transform::identity(), None);
+            }
+        }
+
+        // Signature circular cutouts centered inside each tile
+        let holes = [
+            (0.285, 0.325, 0.062),
+            (0.715, 0.295, 0.072),
+            (0.285, 0.675, 0.062),
+            (0.715, 0.705, 0.072),
+        ];
+        for (hx, hy, hr) in holes {
+            let (px, py) = p(hx, hy);
+            self.fill_circle(px, py, hr * s, bg);
+        }
     }
 
     pub fn draw_progress_bar(

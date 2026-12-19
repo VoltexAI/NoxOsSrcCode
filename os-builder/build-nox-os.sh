@@ -45,9 +45,17 @@ fi
 
 rm -rf "${STAGE_DIR}/rootfs-overlay"
 cp -a "${ROOT_DIR}/os-builder/rootfs-overlay" "${STAGE_DIR}/rootfs-overlay"
-mkdir -p "${STAGE_DIR}/rootfs-overlay/usr/share/nox"
-"${ROOT_DIR}/target/release/nox-wallpaper" --width 1920 --height 1080 \
-    --output "${STAGE_DIR}/rootfs-overlay/usr/share/nox/wallpaper.png"
+mkdir -p "${STAGE_DIR}/rootfs-overlay/usr/share/nox/icons"
+if [[ -f "${ROOT_DIR}/assets/branding/nox-wallpaper.png" ]]; then
+    cp -f "${ROOT_DIR}/assets/branding/nox-wallpaper.png" \
+        "${STAGE_DIR}/rootfs-overlay/usr/share/nox/wallpaper.png"
+else
+    "${ROOT_DIR}/target/release/nox-wallpaper" --width 1920 --height 1080 \
+        --output "${STAGE_DIR}/rootfs-overlay/usr/share/nox/wallpaper.png"
+fi
+cp -f "${ROOT_DIR}/assets/branding/nox-logo.svg" "${STAGE_DIR}/rootfs-overlay/usr/share/nox/icons/nox-start.svg"
+cp -f "${ROOT_DIR}/assets/branding/nox-logo.png" "${STAGE_DIR}/rootfs-overlay/usr/share/nox/icons/nox-start.png"
+cp -f "${ROOT_DIR}/assets/branding/icons/"*.svg "${STAGE_DIR}/rootfs-overlay/usr/share/nox/icons/"
 cp -f "${ROOT_DIR}/os-builder/Dockerfile.rootfs" "${STAGE_DIR}/Dockerfile"
 
 # Detect GCE Ubuntu mirror for blazing fast local apt downloads

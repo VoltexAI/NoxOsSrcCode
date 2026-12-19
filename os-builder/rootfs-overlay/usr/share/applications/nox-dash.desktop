@@ -1,8 +1,8 @@
 [Desktop Entry]
 Type=Application
-Name=Nox System Monitor
+Name=System Monitor
 Comment=Live Rust TUI monitor for CPU, memory, processes, and nox-init services
 Exec=/bin/sh -c "if command -v cosmic-term >/dev/null 2>&1; then cosmic-term -e /usr/local/bin/nox-dash; else lxterminal -e /usr/local/bin/nox-dash; fi"
-Icon=utilities-system-monitor
+Icon=nox-monitor
 Terminal=false
 Categories=System;Monitor;

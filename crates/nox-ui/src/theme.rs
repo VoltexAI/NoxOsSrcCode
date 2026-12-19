@@ -1,6 +1,7 @@
 use crate::canvas::Color;
 
-/// Nox OS "Midnight Mint" design palette — inspired by modern Linux Mint Dark & Ubuntu.
+/// Nox OS "Obsidian Crimson" palette — subtle Windows 10-inspired flat dark surfaces
+/// paired with crimson red accents matching the Nox OS wallpaper & 4-tile emblem.
 #[derive(Debug, Clone, Copy)]
 pub struct Theme {
     pub bg_deep: Color,
@@ -23,29 +24,34 @@ pub struct Theme {
 
 impl Default for Theme {
     fn default() -> Self {
-        Self::midnight_mint()
+        Self::nox_crimson()
     }
 }
 
 impl Theme {
-    pub const fn midnight_mint() -> Self {
+    pub const fn nox_crimson() -> Self {
         Self {
-            bg_deep: Color::rgb(13, 18, 27),
-            bg_panel: Color::rgb(20, 27, 39),
-            bg_card: Color::rgb(28, 37, 54),
-            bg_card_hover: Color::rgb(37, 49, 71),
-            bg_input: Color::rgb(17, 23, 34),
-            border: Color::rgb(46, 59, 84),
-            border_focus: Color::rgb(38, 211, 152),
-            accent: Color::rgb(30, 198, 138),          // Nox Mint Emerald
-            accent_hover: Color::rgb(52, 222, 162),
-            accent_secondary: Color::rgb(108, 114, 245), // Nox Indigo
-            text_primary: Color::rgb(241, 245, 249),
-            text_secondary: Color::rgb(179, 193, 214),
-            text_muted: Color::rgb(118, 134, 158),
+            bg_deep: Color::rgb(14, 14, 17),         // Deep obsidian charcoal
+            bg_panel: Color::rgb(21, 21, 26),        // Win10-inspired dark nav/taskbar
+            bg_card: Color::rgb(28, 28, 34),         // Crisp flat elevated tile
+            bg_card_hover: Color::rgb(39, 39, 48),   // Subtle Fluent hover highlight
+            bg_input: Color::rgb(18, 18, 22),
+            border: Color::rgb(50, 50, 60),          // Hairline crisp border
+            border_focus: Color::rgb(229, 40, 52),   // Nox Crimson focus outline
+            accent: Color::rgb(229, 40, 52),         // Nox Crimson Red (#E52834)
+            accent_hover: Color::rgb(255, 65, 77),   // Bright Crimson Hover
+            accent_secondary: Color::rgb(96, 165, 250), // Crisp steel blue secondary telemetry
+            text_primary: Color::rgb(243, 244, 246),
+            text_secondary: Color::rgb(184, 188, 198),
+            text_muted: Color::rgb(122, 127, 140),
             success: Color::rgb(34, 197, 94),
             warning: Color::rgb(245, 158, 11),
             danger: Color::rgb(239, 68, 68),
         }
+    }
+
+    /// Alias kept for API compatibility; returns the unified Nox Crimson theme.
+    pub const fn midnight_mint() -> Self {
+        Self::nox_crimson()
     }
 }

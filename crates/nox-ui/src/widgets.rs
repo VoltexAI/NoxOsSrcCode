@@ -23,9 +23,10 @@ impl UiInput {
     }
 }
 
+/// Subtle Windows 10-inspired crisp flat card with 4px semi-square corners and hairline border.
 pub fn draw_card(canvas: &mut Canvas, rect: Rect, theme: &Theme) {
-    canvas.fill_rounded_rect(rect, 10.0, theme.bg_card);
-    canvas.stroke_rounded_rect(rect, 10.0, 1.0, theme.border);
+    canvas.fill_rounded_rect(rect, 4.0, theme.bg_card);
+    canvas.stroke_rounded_rect(rect, 4.0, 1.0, theme.border);
 }
 
 pub fn button(
@@ -49,15 +50,15 @@ pub fn button(
         theme.bg_card
     };
     let fg = if primary {
-        theme.bg_deep
+        Color::rgb(255, 255, 255)
     } else {
         theme.text_primary
     };
-    canvas.fill_rounded_rect(rect, 8.0, bg);
+    canvas.fill_rounded_rect(rect, 3.0, bg);
     if !primary {
         canvas.stroke_rounded_rect(
             rect,
-            8.0,
+            3.0,
             1.0,
             if hovered {
                 theme.border_focus
@@ -84,23 +85,28 @@ pub fn nav_item(
 ) -> bool {
     let hovered = rect.contains(input.mouse_x, input.mouse_y);
     if active {
-        canvas.fill_rounded_rect(rect, 8.0, theme.bg_card_hover);
-        canvas.fill_rounded_rect(
-            Rect::new(rect.x + 2.0, rect.y + 8.0, 3.5, rect.h - 16.0),
-            2.0,
+        canvas.fill_rounded_rect(rect, 3.0, theme.bg_card_hover);
+        // Classic Fluent / Win10-style thin left accent indicator bar
+        canvas.fill_rect(
+            Rect::new(rect.x, rect.y + 6.0, 3.0, rect.h - 12.0),
             theme.accent,
         );
     } else if hovered {
-        canvas.fill_rounded_rect(rect, 8.0, theme.bg_card);
+        canvas.fill_rounded_rect(rect, 3.0, theme.bg_card);
     }
-    let fg = if active {
-        theme.text_primary
-    } else if hovered {
+    let fg = if active || hovered {
         theme.text_primary
     } else {
         theme.text_secondary
     };
-    canvas.draw_text_styled(rect.x + 14.0, rect.y + (rect.h - 14.0) * 0.5, label, 13.5, fg, active);
+    canvas.draw_text_styled(
+        rect.x + 14.0,
+        rect.y + (rect.h - 14.0) * 0.5,
+        label,
+        13.5,
+        fg,
+        active,
+    );
     hovered && input.clicked
 }
 
@@ -108,7 +114,7 @@ pub fn badge(canvas: &mut Canvas, x: f32, y: f32, text: &str, bg: Color, fg: Col
     let tw = canvas.measure_text(text, 11.5, true);
     let w = tw + 16.0;
     let h = 22.0;
-    canvas.fill_rounded_rect(Rect::new(x, y, w, h), 11.0, bg);
+    canvas.fill_rounded_rect(Rect::new(x, y, w, h), 3.0, bg);
     canvas.draw_text_bold(x + 8.0, y + 4.5, text, 11.5, fg);
     w
 }

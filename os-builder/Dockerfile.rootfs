@@ -100,11 +100,34 @@ RUN chmod +x /sbin/nox-init /usr/local/bin/nox-* /usr/local/sbin/nox-net-setup /
     if [ -f "$SUDO_RS_BIN" ] && [ -x "$SUDO_RS_BIN" ]; then \
       ln -sf "$SUDO_RS_BIN" /usr/local/bin/sudo; \
     fi && \
-    # Override COSMIC default fallback wallpaper with Nox OS Midnight Mint wallpaper
+    # Override COSMIC default fallback wallpaper with custom Nox OS Crimson wallpaper
     mkdir -p /usr/share/backgrounds/cosmic && \
     if [ -f /usr/share/nox/wallpaper.png ]; then \
       ln -sf /usr/share/nox/wallpaper.png /usr/share/backgrounds/cosmic/system76-cosmic-dark.png; \
     fi && \
+    # Install custom Nox Start logo & subtle Win10-inspired flat Linux SVG icons across hicolor & Cosmic themes
+    mkdir -p /usr/share/icons/hicolor/scalable/apps /usr/share/icons/Cosmic/scalable/apps && \
+    for theme_root in /usr/share/icons/hicolor /usr/share/icons/Cosmic; do \
+      cp -f /usr/share/nox/icons/nox-start.svg "$theme_root/scalable/apps/nox-start.svg"; \
+      cp -f /usr/share/nox/icons/nox-settings.svg "$theme_root/scalable/apps/nox-settings.svg"; \
+      cp -f /usr/share/nox/icons/nox-monitor.svg "$theme_root/scalable/apps/nox-monitor.svg"; \
+      cp -f /usr/share/nox/icons/nox-start.svg "$theme_root/scalable/apps/com.system76.CosmicAppLibrary.svg"; \
+      cp -f /usr/share/nox/icons/nox-search.svg "$theme_root/scalable/apps/com.system76.CosmicLauncher.svg"; \
+      cp -f /usr/share/nox/icons/nox-files.svg "$theme_root/scalable/apps/com.system76.CosmicFiles.svg"; \
+      cp -f /usr/share/nox/icons/nox-terminal.svg "$theme_root/scalable/apps/com.system76.CosmicTerm.svg"; \
+      cp -f /usr/share/nox/icons/nox-editor.svg "$theme_root/scalable/apps/com.system76.CosmicEdit.svg"; \
+      for sz in 16x16 24x24 32x32 48x48 64x64 128x128 256x256; do \
+        if [ -d "$theme_root/$sz/apps" ]; then \
+          cp -f /usr/share/nox/icons/nox-start.svg "$theme_root/$sz/apps/com.system76.CosmicAppLibrary.svg" 2>/dev/null || true; \
+          cp -f /usr/share/nox/icons/nox-search.svg "$theme_root/$sz/apps/com.system76.CosmicLauncher.svg" 2>/dev/null || true; \
+          cp -f /usr/share/nox/icons/nox-files.svg "$theme_root/$sz/apps/com.system76.CosmicFiles.svg" 2>/dev/null || true; \
+          cp -f /usr/share/nox/icons/nox-terminal.svg "$theme_root/$sz/apps/com.system76.CosmicTerm.svg" 2>/dev/null || true; \
+          cp -f /usr/share/nox/icons/nox-editor.svg "$theme_root/$sz/apps/com.system76.CosmicEdit.svg" 2>/dev/null || true; \
+        fi; \
+      done; \
+    done && \
+    (command -v gtk-update-icon-cache >/dev/null 2>&1 && gtk-update-icon-cache -f /usr/share/icons/hicolor 2>/dev/null || true) && \
+    (command -v gtk-update-icon-cache >/dev/null 2>&1 && gtk-update-icon-cache -f /usr/share/icons/Cosmic 2>/dev/null || true) && \
     printf "proc\t/proc\tproc\tdefaults\t0\t0\nsysfs\t/sys\tsysfs\tdefaults\t0\t0\n" > /etc/fstab && \
     echo "/usr/local/bin/nox-sh" >> /etc/shells && \
     echo "root:nox" | chpasswd && \

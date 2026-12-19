@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="noxRed" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ff4b55"/>
+      <stop offset="55%" stop-color="#e52834"/>
+      <stop offset="100%" stop-color="#a8141e"/>
+    </linearGradient>
+  </defs>
+  <!-- Top-left tile with evenodd circular cutout (no SVG mask needed) -->
+  <path fill="url(#noxRed)" fill-rule="evenodd" d="M 8 13 L 30 9 L 30 30.5 L 8 30.5 Z M 19 16.5 A 3.6 4.2 0 1 0 19.01 16.5 Z"/>
+  <!-- Top-right tile -->
+  <path fill="url(#noxRed)" fill-rule="evenodd" d="M 33.5 8.5 L 56 5 L 56 30.5 L 33.5 30.5 Z M 44.5 14 A 4.2 5.0 0 1 0 44.51 14 Z"/>
+  <!-- Bottom-left tile -->
+  <path fill="url(#noxRed)" fill-rule="evenodd" d="M 8 33.5 L 30 33.5 L 30 55 L 8 51 Z M 19 39.2 A 3.6 4.2 0 1 0 19.01 39.2 Z"/>
+  <!-- Bottom-right tile -->
+  <path fill="url(#noxRed)" fill-rule="evenodd" d="M 33.5 33.5 L 56 33.5 L 56 59 L 33.5 55.5 Z M 44.5 40 A 4.2 5.0 0 1 0 44.51 40 Z"/>
+</svg>
